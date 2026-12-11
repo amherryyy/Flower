@@ -1,0 +1,120 @@
+{
+  "$schema": "https://flower.dev/schemas/template/v1.json",
+  "schemaVersion": 1,
+  "id": "python-fastapi",
+  "version": "0.1.0",
+  "description": "Python 3.12 FastAPI starter using uv",
+  "stack": {
+    "language": "python",
+    "runtime": "cpython",
+    "web": "fastapi",
+    "database": "none",
+    "packageManager": "uv"
+  },
+  "files": [
+    {
+      "source": "_gitignore",
+      "target": ".gitignore",
+      "digest": "sha256:7ee8f8c64468e77d9596412f5a9572ba5261ea78d6578afdf25112cad1ac73f7"
+    },
+    {
+      "source": ".flower/lock.json",
+      "target": ".flower/lock.json",
+      "digest": "sha256:f120e19563892b9898339f80337b86e58b60a623a63a4ba1f9af59c245b492ff",
+      "render": true
+    },
+    {
+      "source": ".flower/ownership.json",
+      "target": ".flower/ownership.json",
+      "digest": "sha256:3e0462523c358848e0a2d0e651b8d21d1b60c88d62352280d26fb4bfe3e96c72"
+    },
+    {
+      "source": ".flower/project.json",
+      "target": ".flower/project.json",
+      "digest": "sha256:c5a3f948967552acffc40c91ef8c6f6ee5050b97cb380c791ab00bc1eff1b5a7",
+      "render": true
+    },
+    {
+      "source": "README.md",
+      "target": "README.md",
+      "digest": "sha256:15502a5391ee916d1f8b68ed8a41f6313085ef1b49e0f52d01d05e3a7e574c81",
+      "render": true
+    },
+    {
+      "source": "app/__init__.py",
+      "target": "app/__init__.py",
+      "digest": "sha256:01fedc22f12a680534e37cb3c0ae5a89deb7af5a30514170ec7b7a193a7a121c"
+    },
+    {
+      "source": "app/main.py",
+      "target": "app/main.py",
+      "digest": "sha256:f8614d7f6c03bdcdae659b43ceb9e25cf89d7237c61eada4b08275aa2dd5ac69",
+      "render": true
+    },
+    {
+      "source": "pyproject.toml",
+      "target": "pyproject.toml",
+      "digest": "sha256:b976e8a81727c0742059345c34114c2fe7f6ae0608d7ecb5eba8b58207f6875f",
+      "render": true
+    },
+    {
+      "source": "tests/test_main.py",
+      "target": "tests/test_main.py",
+      "digest": "sha256:d61066ab6affa55438afb7c75562540b3b9bf19d783f365da228db73dddc7018"
+    }
+  ],
+  "verificationScripts": [],
+  "installCommand": {
+    "executable": "uv",
+    "args": [
+      "sync",
+      "--no-managed-python"
+    ]
+  },
+  "verificationCommands": {
+    "tests": {
+      "executable": "uv",
+      "args": [
+        "run",
+        "--no-managed-python",
+        "python",
+        "-m",
+        "pytest",
+        "-q"
+      ]
+    },
+    "typecheck": {
+      "executable": "uv",
+      "args": [
+        "run",
+        "--no-managed-python",
+        "python",
+        "-m",
+        "mypy",
+        "app"
+      ]
+    },
+    "lint": {
+      "executable": "uv",
+      "args": [
+        "run",
+        "--no-managed-python",
+        "python",
+        "-m",
+        "ruff",
+        "check",
+        "."
+      ]
+    },
+    "build": {
+      "executable": "uv",
+      "args": [
+        "run",
+        "--no-managed-python",
+        "python",
+        "-m",
+        "build"
+      ]
+    }
+  }
+}

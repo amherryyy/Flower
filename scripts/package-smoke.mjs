@@ -1,13 +1,15 @@
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "..");
 const temporaryRoot = await mkdtemp(path.join(tmpdir(), "flower-package-smoke-"));
 const tarballDirectory = path.join(temporaryRoot, "tarballs");
 const installDirectory = path.join(temporaryRoot, "install");
 const projectDirectory = path.join(temporaryRoot, "sample-project");
+const pythonProjectDirectory = path.join(temporaryRoot, "python-project");
 const updateDirectory = path.join(temporaryRoot, "update-project");
 const npmCache = path.join(temporaryRoot, "npm-cache");
 const npmCli = process.env.npm_execpath;
@@ -37,6 +39,60 @@ function run(command, args, cwd) {
 function runNpm(args, cwd) {
   if (!npmCli) throw new Error("The package smoke check must run through npm so npm_execpath is available.");
   return run(process.execPath, [npmCli, ...args], cwd);
+}
+
+async function freePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Could not reserve a local smoke-test port.");
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  return address.port;
+}
+
+async function smokePythonApplication(projectRoot) {
+  const port = await freePort();
+  const child = spawn("uv", ["run", "--no-managed-python", "python", "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port)], {
+    cwd: projectRoot,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let output = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => { output += chunk; });
+  try {
+    const deadline = Date.now() + 15000;
+    let lastError;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`Python app exited early (${child.exitCode}).\n${output}`);
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
+        const body = await response.json();
+        if (!response.ok || body.status !== "ok") throw new Error(`Unexpected health response: ${response.status} ${JSON.stringify(body)}`);
+        return;
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+    throw new Error(`Python app did not become healthy: ${lastError?.message ?? "startup timed out"}\n${output}`);
+  } finally {
+    if (child.exitCode === null) {
+      if (process.platform === "win32" && child.pid !== undefined) {
+        spawnSync("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      } else {
+        child.kill();
+      }
+    }
+    await new Promise((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve();
+      child.once("exit", resolve);
+      setTimeout(resolve, 3000).unref();
+    });
+  }
 }
 
 try {
@@ -93,7 +149,22 @@ try {
     !updatedRuntime.includes('projectBanner = "customized by the project"')
   ) throw new Error("Packed CLI did not transactionally apply the release fixture update and preserve project-owned content.");
 
-  process.stdout.write("Packed CLI installed cleanly, applied a module, and transactionally updated a disposable fixture.\n");
+  run(process.execPath, [cli, "init", pythonProjectDirectory, "--name", "Python Package Smoke", "--id", "python-package-smoke", "--template", "python-fastapi"], installDirectory);
+  const doctor = JSON.parse(run(process.execPath, [cli, "doctor", pythonProjectDirectory, "--json"], installDirectory));
+  const runtimeChecks = new Map(doctor.checks.map(({ id, status }) => [id, status]));
+  if (runtimeChecks.get("runtime.package-manager") !== "pass" || runtimeChecks.get("runtime.python") !== "pass") {
+    throw new Error("Packed CLI did not validate uv and the system Python runtime for the Python template.");
+  }
+  const verification = JSON.parse(run(process.execPath, [cli, "verify", pythonProjectDirectory, "--profile", "standard", "--json"], installDirectory));
+  const checkStatuses = new Map(verification.checks.map(({ id, status }) => [id, status]));
+  for (const check of ["tests", "typecheck", "lint"]) {
+    if (checkStatuses.get(check) !== "passed") throw new Error(`Packed Python template ${check} check did not pass.`);
+  }
+  run("uv", ["run", "--no-managed-python", "python", "-m", "build"], pythonProjectDirectory);
+  run(process.execPath, [cli, "validate", pythonProjectDirectory], installDirectory);
+  await smokePythonApplication(pythonProjectDirectory);
+
+  process.stdout.write("Packed CLI installed cleanly, applied a module, transactionally updated a disposable fixture, initialized the Python template, and served its health endpoint.\n");
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
 }

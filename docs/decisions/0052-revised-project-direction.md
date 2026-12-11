@@ -4,7 +4,7 @@
 
 Accepted by the repository owner for the M0/F8 scope recorded in workflow `workflow-e11159a33c8f` and approved on GitHub issue [#35](https://github.com/amherryyy/Flower/issues/35). F8 is closed for private local use with Windows-only evidence under the explicit acceptance on issue [#36](https://github.com/amherryyy/Flower/issues/36). This scoped local checkpoint completes M0; M1 Python integration follows from it.
 
-macOS/Linux and broader vulnerability verification remain follow-up work. M1 Python integration is the next active milestone after this checkpoint.
+macOS/Linux and broader vulnerability verification remain follow-up work. M1's first Python/FastAPI integration slice now passes local packed-CLI verification on Windows. Rust and C# implementation remains deferred until their toolchains are installed.
 
 ## Context
 
@@ -40,7 +40,7 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 
 ## Consequences
 
-- M0's F8 closeout is accepted; the scoped local checkpoint completes M0. M1 begins with verification of the existing Python/FastAPI template from that checkpoint.
+- M0's F8 closeout is accepted; the scoped local checkpoint completes M0. M1's first Python/FastAPI integration slice is verified locally on Windows through packed CLI initialization, uv dependency installation, pytest, mypy, Ruff, build, Flower validation, toolchain diagnostics, and endpoint smoke. The updated three-platform CI has not run for this revision, so cross-platform Python verification remains outstanding.
 - Before Rust verification, install a Rust toolchain that provides `rustc` and Cargo. Before C# verification, install a .NET SDK that provides the `dotnet` CLI. Select exact versions against the representative project being verified. Cargo and dotnet are currently unavailable on the audited workstation; this is an installation prerequisite, not a support claim.
 - RAG, hooks, additional adapters, external integrations, and autonomous deployment remain demand-driven. They do not justify a custom model router, agent runtime, multi-agent platform, graphical workspace, or commercial infrastructure.
 - Existing project ownership, approval, security, immutable input, transaction, rollback, and recovery guarantees continue to apply.
