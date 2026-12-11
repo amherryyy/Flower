@@ -1,0 +1,133 @@
+{
+  "$schema": "https://flower.dev/schemas/template/v1.json",
+  "schemaVersion": 1,
+  "id": "dotnet-console",
+  "version": "0.1.0",
+  "description": "Minimal .NET 10 C# console starter with xUnit tests",
+  "stack": {
+    "language": "csharp",
+    "runtime": "dotnet-10",
+    "web": "none",
+    "database": "none",
+    "packageManager": "dotnet"
+  },
+  "files": [
+    {
+      "source": "_gitignore",
+      "target": ".gitignore",
+      "digest": "sha256:588f4d9f362c4783c4ff88a07b2fb0e109066c14961602d767d679248d55ef45"
+    },
+    {
+      "source": ".flower/lock.json",
+      "target": ".flower/lock.json",
+      "digest": "sha256:f120e19563892b9898339f80337b86e58b60a623a63a4ba1f9af59c245b492ff",
+      "render": true
+    },
+    {
+      "source": ".flower/ownership.json",
+      "target": ".flower/ownership.json",
+      "digest": "sha256:3e0462523c358848e0a2d0e651b8d21d1b60c88d62352280d26fb4bfe3e96c72"
+    },
+    {
+      "source": ".flower/project.json",
+      "target": ".flower/project.json",
+      "digest": "sha256:2acffcfc1995c43ad520880ba38e90beeaf4cea23446aec5863a185fa7a611d3",
+      "render": true
+    },
+    {
+      "source": "Flower.sln",
+      "target": "Flower.sln",
+      "digest": "sha256:415186e14a66d9ed64b974a354c13baaf9235f39c1ff1ddc7c7b158699573d65"
+    },
+    {
+      "source": "FlowerApp.csproj",
+      "target": "FlowerApp.csproj",
+      "digest": "sha256:0cb3926959415eb22185a4764610a6eccfc23412f43955a1141ccb92c3235db0"
+    },
+    {
+      "source": "NuGet.Config",
+      "target": "NuGet.Config",
+      "digest": "sha256:aec93b5637ab6d62470979a008990a4a336a287ab83a3f2541849ae735674055"
+    },
+    {
+      "source": "Program.cs",
+      "target": "Program.cs",
+      "digest": "sha256:933b1ef1872c7be69f40a66946eccaf804a6acb5820bde2197f32f735f6d0ac2"
+    },
+    {
+      "source": "README.md",
+      "target": "README.md",
+      "digest": "sha256:f13c4b06e6ba68250e9392276950aa9c101a5501e85d3a8b4903da6593fbb3ca",
+      "render": true
+    },
+    {
+      "source": "tests/FlowerApp.Tests.csproj",
+      "target": "tests/FlowerApp.Tests.csproj",
+      "digest": "sha256:c2fcdf1212d4159582380c174e58c8b5a7bc5c1685980bb2674971175ee85f0c"
+    },
+    {
+      "source": "tests/packages.lock.json",
+      "target": "tests/packages.lock.json",
+      "digest": "sha256:d99ff45eb9126e3b398a260cc70105550715e85ef0fa2e44b4022e4740eba537"
+    },
+    {
+      "source": "tests/FlowerAppTests.cs",
+      "target": "tests/FlowerAppTests.cs",
+      "digest": "sha256:66fc58583c8b516dac196e561d6c5d4ebf569411dcd39abe11be5a494cacafb3"
+    }
+  ],
+  "verificationScripts": [],
+  "installCommand": {
+    "executable": "dotnet",
+    "args": [
+      "restore",
+      "Flower.sln",
+      "--configfile",
+      "NuGet.Config",
+      "--locked-mode"
+    ]
+  },
+  "verificationCommands": {
+    "tests": {
+      "executable": "dotnet",
+      "args": [
+        "test",
+        "Flower.sln",
+        "--configuration",
+        "Release",
+        "--no-restore"
+      ]
+    },
+    "typecheck": {
+      "executable": "dotnet",
+      "args": [
+        "build",
+        "Flower.sln",
+        "--configuration",
+        "Release",
+        "--no-restore",
+        "--warnaserror"
+      ]
+    },
+    "lint": {
+      "executable": "dotnet",
+      "args": [
+        "format",
+        "Flower.sln",
+        "--verify-no-changes",
+        "--no-restore"
+      ]
+    },
+    "build": {
+      "executable": "dotnet",
+      "args": [
+        "build",
+        "Flower.sln",
+        "--configuration",
+        "Release",
+        "--no-restore",
+        "--warnaserror"
+      ]
+    }
+  }
+}

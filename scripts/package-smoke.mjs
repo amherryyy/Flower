@@ -10,6 +10,8 @@ const tarballDirectory = path.join(temporaryRoot, "tarballs");
 const installDirectory = path.join(temporaryRoot, "install");
 const projectDirectory = path.join(temporaryRoot, "sample-project");
 const pythonProjectDirectory = path.join(temporaryRoot, "python-project");
+const rustProjectDirectory = path.join(temporaryRoot, "rust-project");
+const dotnetProjectDirectory = path.join(temporaryRoot, "dotnet-project");
 const updateDirectory = path.join(temporaryRoot, "update-project");
 const npmCache = path.join(temporaryRoot, "npm-cache");
 const npmCli = process.env.npm_execpath;
@@ -20,8 +22,11 @@ function tarballPath(packageMetadata) {
 }
 
 function run(command, args, cwd) {
+  const environment = { ...process.env };
+  if (command === "dotnet") delete environment.Platform;
   const result = spawnSync(command, args, {
     cwd,
+    env: environment,
     encoding: "utf8",
     windowsHide: true
   });
@@ -39,6 +44,15 @@ function run(command, args, cwd) {
 function runNpm(args, cwd) {
   if (!npmCli) throw new Error("The package smoke check must run through npm so npm_execpath is available.");
   return run(process.execPath, [npmCli, ...args], cwd);
+}
+
+function attempt(check, operation, failures) {
+  try {
+    return operation();
+  } catch (error) {
+    failures.push(`${check}: ${error instanceof Error ? error.message : String(error)}`);
+    return undefined;
+  }
 }
 
 async function freePort() {
@@ -164,7 +178,54 @@ try {
   run(process.execPath, [cli, "validate", pythonProjectDirectory], installDirectory);
   await smokePythonApplication(pythonProjectDirectory);
 
-  process.stdout.write("Packed CLI installed cleanly, applied a module, transactionally updated a disposable fixture, initialized the Python template, and served its health endpoint.\n");
+  const languageFailures = [];
+  for (const [template, projectRoot, expectedRuntimeCheck, installCommand, installArgs, buildCommand, buildArgs, command, args] of [
+    ["rust-cli", rustProjectDirectory, "runtime.rust", "cargo", ["fetch", "--locked"], "cargo", ["build", "--locked"], "cargo", ["run", "--quiet", "--locked"]],
+    ["dotnet-console", dotnetProjectDirectory, "runtime.dotnet", "dotnet", ["restore", "Flower.sln", "--configfile", "NuGet.Config", "--locked-mode"], "dotnet", ["build", "Flower.sln", "--configuration", "Release", "--no-restore", "--warnaserror"], "dotnet", ["run", "--no-build", "--configuration", "Release", "--project", "FlowerApp.csproj"]]
+  ]) {
+    try {
+      run(process.execPath, [cli, "init", projectRoot, "--name", `${template} Package Smoke`, "--id", `${template}-package-smoke`, "--template", template, "--skip-install"], installDirectory);
+    } catch (error) {
+      languageFailures.push(`${template} initialization: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+
+    attempt(`${template} dependency installation`, () => run(installCommand, installArgs, projectRoot), languageFailures);
+    attempt(`${template} doctor`, () => {
+      const report = JSON.parse(run(process.execPath, [cli, "doctor", projectRoot, "--json"], installDirectory));
+      const checks = new Map(report.checks.map(({ id, status }) => [id, status]));
+      if (checks.get("runtime.package-manager") !== "pass" || checks.get(expectedRuntimeCheck) !== "pass") {
+        throw new Error("The package manager or language runtime check did not pass.");
+      }
+    }, languageFailures);
+    attempt(`${template} Flower verification`, () => {
+      const report = JSON.parse(run(process.execPath, [cli, "verify", projectRoot, "--profile", "standard", "--json"], installDirectory));
+      const checks = new Map(report.checks.map(({ id, status }) => [id, status]));
+      for (const check of ["tests", "typecheck", "lint"]) {
+        if (checks.get(check) !== "passed") throw new Error(`${check} did not pass.`);
+      }
+    }, languageFailures);
+    if (template === "rust-cli") attempt("rust-cli formatting", () => run("cargo", ["fmt", "--all", "--", "--check"], projectRoot), languageFailures);
+    if (template === "dotnet-console") attempt("dotnet-console test execution count", () => {
+      const testOutput = run("dotnet", ["test", "Flower.sln", "--configuration", "Release", "--no-build", "--no-restore", "--verbosity", "normal"], projectRoot);
+      if (!/Passed!\s+-\s+Failed:\s+0,\s+Passed:\s+[1-9]\d*,\s+Skipped:\s+0,\s+Total:\s+[1-9]\d*/.test(testOutput)) {
+        throw new Error("The test command did not report any successfully executed tests.");
+      }
+    }, languageFailures);
+    if (template === "dotnet-console") attempt("dotnet-console formatting", () => run("dotnet", ["format", "Flower.sln", "--verify-no-changes", "--no-restore"], projectRoot), languageFailures);
+    attempt(`${template} build`, () => run(buildCommand, buildArgs, projectRoot), languageFailures);
+    attempt(`${template} runtime`, () => {
+      const greeting = run(command, args, projectRoot);
+      if (greeting !== "Hello from Flower") throw new Error(`Unexpected application output: ${greeting}`);
+    }, languageFailures);
+    attempt(`${template} Flower validation`, () => run(process.execPath, [cli, "validate", projectRoot], installDirectory), languageFailures);
+  }
+
+  if (languageFailures.length > 0) {
+    throw new Error(`Packed language smoke checks failed:\n${languageFailures.map((failure) => `- ${failure}`).join("\n")}`);
+  }
+
+  process.stdout.write("Packed CLI installed cleanly, applied a module, transactionally updated a disposable fixture, and initialized, verified, and ran the Python, Rust, and C# templates.\n");
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
 }

@@ -412,6 +412,10 @@ async function doctorPackageManager(packageManagerId: string, projectRoot: strin
       : { executable: "npm", args: ["--version"], cwd: projectRoot };
   } else if (packageManagerId === "uv") {
     invocation = { executable: "uv", args: ["--version"], cwd: projectRoot };
+  } else if (packageManagerId === "cargo") {
+    invocation = { executable: "cargo", args: ["--version"], cwd: projectRoot };
+  } else if (packageManagerId === "dotnet") {
+    invocation = { executable: "dotnet", args: ["--version"], cwd: projectRoot };
   } else {
     return {
       id: "runtime.package-manager",
@@ -450,7 +454,116 @@ function packageManagerUnavailableMessage(packageManagerId: string, reason: stri
   if (packageManagerId === "npm") {
     return `npm is unavailable because ${reason}. Install Node.js 22 or newer; in PowerShell, use npm.cmd if npm.ps1 is blocked by execution policy.`;
   }
-  return `uv is unavailable because ${reason}. Confirm 'where.exe uv.exe' returns a path; if uv is not installed, use 'winget install --id astral-sh.uv -e' and open a new terminal.`;
+  if (packageManagerId === "uv") {
+    return `uv is unavailable because ${reason}. Confirm 'where.exe uv.exe' returns a path; if uv is not installed, use 'winget install --id astral-sh.uv -e' and open a new terminal.`;
+  }
+  if (packageManagerId === "cargo") {
+    return `Cargo is unavailable because ${reason}. Install stable Rust with rustup, including Cargo, rustfmt, and Clippy, then open a new terminal.`;
+  }
+  return `.NET SDK is unavailable because ${reason}. Install the project-targeted .NET SDK and open a new terminal.`;
+}
+
+async function readRuntimeManifest(projectRoot: string, relativePath: string, label: string): Promise<string | DoctorCheck> {
+  const filePath = path.join(projectRoot, relativePath);
+  try {
+    const details = await lstat(filePath);
+    if (!details.isFile() || details.isSymbolicLink() || details.size > 1024 * 1024) {
+      return {
+        id: "runtime.requirement",
+        status: "fail",
+        message: `${relativePath} is not a regular file under one MiB; Flower cannot inspect the ${label} requirement.`
+      };
+    }
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        id: "runtime.requirement",
+        status: "warn",
+        message: `No ${relativePath} was found; Flower cannot determine the ${label} requirement.`
+      };
+    }
+    throw error;
+  }
+}
+
+function parseNumericVersion(value: string): [number, number, number] | undefined {
+  const match = value.match(/(?:^|\s|v)(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return undefined;
+  return [Number(match[1]), Number(match[2]), Number(match[3] ?? "0")];
+}
+
+async function doctorRustRuntime(projectRoot: string, cargoAvailable: boolean): Promise<DoctorCheck> {
+  if (!cargoAvailable) {
+    return { id: "runtime.rust", status: "warn", message: "Skipped Rust checks because Cargo is unavailable." };
+  }
+  const contents = await readRuntimeManifest(projectRoot, "Cargo.toml", "Rust");
+  if (typeof contents !== "string") return { ...contents, id: "runtime.rust" };
+  const inPackageSection = contents.split(/\r?\n/).reduce<{ active: boolean; requirement?: string }>((state, line) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) state.active = trimmed === "[package]";
+    else if (state.active && state.requirement === undefined) {
+      const version = line.match(/^\s*rust-version\s*=\s*(["'])([^"']+)\1\s*(?:#.*)?$/)?.[2];
+      if (version !== undefined) state.requirement = version;
+    }
+    return state;
+  }, { active: false });
+  if (!inPackageSection.requirement) {
+    return { id: "runtime.rust", status: "warn", message: "Cargo.toml has no simple [package].rust-version; Flower cannot check the Rust compiler minimum." };
+  }
+  const required = parseNumericVersion(inPackageSection.requirement);
+  if (!required) {
+    return { id: "runtime.rust", status: "fail", message: "Cargo.toml has an unsupported rust-version value." };
+  }
+  try {
+    const [compiler, formatter, clippy] = await Promise.all([
+      spawnCommand({ executable: "rustc", args: ["--version"], cwd: projectRoot }),
+      spawnCommand({ executable: "cargo", args: ["fmt", "--version"], cwd: projectRoot }),
+      spawnCommand({ executable: "cargo", args: ["clippy", "--version"], cwd: projectRoot })
+    ]);
+    const actual = parseNumericVersion(compiler.stdout.trim());
+    if (compiler.exitCode !== 0 || !actual) {
+      return { id: "runtime.rust", status: "fail", message: "rustc is unavailable or returned an unrecognized version." };
+    }
+    const supported = actual[0] > required[0] || (actual[0] === required[0] && actual[1] >= required[1]);
+    if (!supported) {
+      return { id: "runtime.rust", status: "fail", message: `rustc ${actual.join(".")} is older than the project minimum ${inPackageSection.requirement}.` };
+    }
+    if (formatter.exitCode !== 0 || clippy.exitCode !== 0) {
+      return { id: "runtime.rust", status: "fail", message: "Stable rustfmt and Clippy components are required; install them with 'rustup component add rustfmt clippy'." };
+    }
+    return { id: "runtime.rust", status: "pass", message: `Rust ${compiler.stdout.trim().replace(/^rustc\s+/, "")} meets rust-version ${inPackageSection.requirement}; Cargo, rustfmt, and Clippy are available.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return { id: "runtime.rust", status: "fail", message: `Rust toolchain check could not start${code ? ` (${code})` : ""}.` };
+  }
+}
+
+async function doctorDotnetRuntime(projectRoot: string, dotnetAvailable: boolean): Promise<DoctorCheck> {
+  if (!dotnetAvailable) {
+    return { id: "runtime.dotnet", status: "warn", message: "Skipped .NET SDK compatibility checks because dotnet is unavailable." };
+  }
+  const contents = await readRuntimeManifest(projectRoot, "FlowerApp.csproj", ".NET");
+  if (typeof contents !== "string") return { ...contents, id: "runtime.dotnet" };
+  const target = contents.match(/<TargetFramework>\s*net(\d+)\.(\d+)\s*<\/TargetFramework>/i);
+  if (!target) {
+    return { id: "runtime.dotnet", status: "warn", message: "FlowerApp.csproj has no simple netX.Y TargetFramework; Flower cannot check SDK compatibility." };
+  }
+  try {
+    const sdk = await spawnCommand({ executable: "dotnet", args: ["--version"], cwd: projectRoot });
+    const actual = parseNumericVersion(sdk.stdout.trim());
+    if (sdk.exitCode !== 0 || !actual) {
+      return { id: "runtime.dotnet", status: "fail", message: "dotnet is unavailable or returned an unrecognized SDK version." };
+    }
+    const expectedMajor = Number(target[1]);
+    if (actual[0] < expectedMajor) {
+      return { id: "runtime.dotnet", status: "fail", message: `.NET SDK ${actual.join(".")} is older than target framework net${target[1]}.${target[2]}; install the .NET ${expectedMajor} SDK or newer.` };
+    }
+    return { id: "runtime.dotnet", status: "pass", message: `.NET SDK ${sdk.stdout.trim()} matches target framework net${target[1]}.${target[2]}.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return { id: "runtime.dotnet", status: "fail", message: `dotnet SDK check could not start${code ? ` (${code})` : ""}.` };
+  }
 }
 
 async function doctorPythonRuntime(projectRoot: string, packageManagerAvailable: boolean): Promise<DoctorCheck> {
@@ -610,6 +723,12 @@ async function doctorTarget(targetInput: string): Promise<{
     checks.push(packageManagerCheck);
     if (project.stack.language.toLowerCase() === "python" && project.stack.packageManager === "uv") {
       checks.push(await doctorPythonRuntime(projectRoot, packageManagerCheck.status === "pass"));
+    }
+    if (project.stack.language.toLowerCase() === "rust" && project.stack.packageManager === "cargo") {
+      checks.push(await doctorRustRuntime(projectRoot, packageManagerCheck.status === "pass"));
+    }
+    if (project.stack.language.toLowerCase() === "csharp" && project.stack.packageManager === "dotnet") {
+      checks.push(await doctorDotnetRuntime(projectRoot, packageManagerCheck.status === "pass"));
     }
   }
 

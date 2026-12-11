@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted by the repository owner for the M0/F8 scope recorded in workflow `workflow-e11159a33c8f` and approved on GitHub issue [#35](https://github.com/amherryyy/Flower/issues/35). F8 is closed for private local use with Windows-only evidence under the explicit acceptance on issue [#36](https://github.com/amherryyy/Flower/issues/36). This scoped local checkpoint completes M0; M1 Python integration follows from it.
+Accepted by the repository owner for the M0/F8 scope recorded in workflow `workflow-e11159a33c8f` and approved on GitHub issue [#35](https://github.com/amherryyy/Flower/issues/35). F8 is closed for private local use with Windows-only evidence under the explicit acceptance on issue [#36](https://github.com/amherryyy/Flower/issues/36). The scoped local checkpoint completes M0. Python integration is verified; Rust and C# implementation is under the owner-approved M1 closeout plan on issue [#36](https://github.com/amherryyy/Flower/issues/36). M1 remains open pending actual tests and runtime evidence from the cross-platform CI matrix.
 
-macOS/Linux and broader vulnerability verification remain follow-up work. M1's first Python/FastAPI integration slice now passes local packed-CLI verification on Windows. Rust and C# implementation remains deferred until their toolchains are installed.
+macOS/Linux and broader vulnerability verification remain follow-up work. M1's Python/FastAPI integration slice passed local packed-CLI verification before the current lockfile update. A targeted compatible npm lockfile remediation cleared the five reported findings. This workstation's Windows security policy blocks child-process test execution and generated Rust/.NET binaries; it remains unchanged. Cross-platform CI has not yet run.
 
 ## Context
 
@@ -40,8 +40,9 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 
 ## Consequences
 
-- M0's F8 closeout is accepted; the scoped local checkpoint completes M0. M1's first Python/FastAPI integration slice is verified locally on Windows through packed CLI initialization, uv dependency installation, pytest, mypy, Ruff, build, Flower validation, toolchain diagnostics, and endpoint smoke. The updated three-platform CI has not run for this revision, so cross-platform Python verification remains outstanding.
-- Before Rust verification, install a Rust toolchain that provides `rustc` and Cargo. Before C# verification, install a .NET SDK that provides the `dotnet` CLI. Select exact versions against the representative project being verified. Cargo and dotnet are currently unavailable on the audited workstation; this is an installation prerequisite, not a support claim.
+- M0/F8 remains closed under the Windows-only acceptance on issue #36. Python/FastAPI initialization, uv dependency installation, pytest, mypy, Ruff, build, Flower validation, diagnostics, and endpoint smoke are verified locally through the packed CLI.
+- M1 adds minimal Cargo and .NET 10 templates, toolchain diagnostics, packed-CLI coverage, and Rust/.NET setup in the three-platform CI matrix. Rust format/check/Clippy/build and .NET restore/build passed locally. The local full TypeScript suite, packed smoke, Rust/.NET tests/runtime, and .NET format check are blocked by process and Code Integrity restrictions; no policy changes were made. CI is required to close those evidence gaps.
+- The live npm audit now reports zero findings after a lockfile-only compatible update. NuGet reported no vulnerable packages and the Rust starter has no third-party dependencies. This targeted evidence does not complete a comprehensive vulnerability audit. The Windows/Ubuntu/macOS CI matrix has not yet run.
 - RAG, hooks, additional adapters, external integrations, and autonomous deployment remain demand-driven. They do not justify a custom model router, agent runtime, multi-agent platform, graphical workspace, or commercial infrastructure.
 - Existing project ownership, approval, security, immutable input, transaction, rollback, and recovery guarantees continue to apply.
 
