@@ -89,17 +89,19 @@ describe("flower CLI", () => {
   });
 
   it("selects a risk-matched workflow and returns a digest-bound plan", () => {
-    const quick = run("workflow", "select", "--summary", "Fix copy", "--files", "README.md", "--json");
+    const quick = run("workflow", "select", "--summary", "Fix copy", "--files", "FLOWER_AGENTIC_SPEC.md", "--json");
     expect(quick.status).toBe(0);
     const quickResult = JSON.parse(quick.stdout) as {
       selection: { risk: string; workflowId: string };
-      plan: { workflow: { id: string }; steps: Array<{ id: string; action: string }> };
+      plan: { workflow: { id: string; digest: string }; planId: string; steps: Array<{ id: string; action: string }> };
+      persisted: boolean;
     };
     expect(quickResult.selection).toEqual(expect.objectContaining({ risk: "quick", workflowId: "feature-quick" }));
     expect(quickResult.plan.workflow.id).toBe("feature-quick");
     expect(quickResult.plan.steps.some(({ action }) => action === "approval.require")).toBe(false);
+    expect(quickResult.persisted).toBe(true);
 
-    const critical = run("workflow", "select", "--summary", "Change authentication", "--files", "src/auth/session.ts", "--json");
+    const critical = run("workflow", "select", "--summary", "Change authentication", "--files", "agentic/skills/auth/session.ts", "--json");
     expect(critical.status).toBe(0);
     const criticalPlan = JSON.parse(critical.stdout) as { plan: { steps: Array<{ action: string }> } };
     expect(criticalPlan.plan.steps.some(({ action }) => action === "approval.require")).toBe(true);

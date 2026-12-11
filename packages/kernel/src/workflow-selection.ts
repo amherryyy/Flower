@@ -1,4 +1,4 @@
-import type { WorkflowDefinition } from "./types.js";
+import type { OwnershipKind, WorkflowDefinition } from "./types.js";
 import { verificationChecks } from "./verification.js";
 
 export type WorkflowRisk = "quick" | "standard" | "critical";
@@ -7,6 +7,7 @@ export interface WorkflowSelectionInput {
   summary: string;
   files?: string[];
   externalEffects?: string[];
+  owners?: OwnershipKind[];
 }
 
 export interface WorkflowSelection {
@@ -30,7 +31,8 @@ export function selectTaskWorkflow(input: WorkflowSelectionInput): WorkflowSelec
   const reasons: string[] = [];
 
   if (sensitiveFiles.length > 0) reasons.push("The task touches Flower metadata, deployment, data, authentication, or security paths.");
-  if (externalEffects.length > 0) reasons.push("The task declares external effects.");
+  const consequentialEffects = externalEffects.filter((effect) => !["agent.invoke", "process.execute"].includes(effect));
+  if (consequentialEffects.length > 0) reasons.push("The task declares consequential external effects.");
 
   if (reasons.length > 0) {
     return { risk: "critical", workflowId: "feature-critical", reasons, sensitiveFiles };
@@ -53,17 +55,36 @@ export function selectTaskWorkflow(input: WorkflowSelectionInput): WorkflowSelec
   };
 }
 
-export function workflowForRisk(base: WorkflowDefinition, risk: WorkflowRisk): WorkflowDefinition {
+export function workflowForRisk(base: WorkflowDefinition, risk: WorkflowRisk, binding: Partial<WorkflowSelectionInput> = {}): WorkflowDefinition {
   const steps = base.steps
     .filter((step) => risk === "critical" || (risk === "standard" && step.action !== "approval.require") ||
       (risk === "quick" && step.action !== "approval.require" && step.action !== "feature.plan"))
     .map((step) => step.action === "checks.run"
       ? { ...structuredClone(step), checks: verificationChecks(risk) }
       : structuredClone(step));
+  const exactFiles = [...new Set((binding.files ?? []).map(normalizeFile).filter(Boolean))].sort();
+  const exactOwners = [...new Set(binding.owners ?? [])].sort();
+  const exactEffects = [...new Set(binding.externalEffects ?? [])].sort();
+  for (const step of steps) {
+    if (step.action === "agent.delegate" && exactFiles.length > 0) {
+      step.writes = exactFiles;
+      step.ownership = { allow: exactOwners };
+      step.externalEffects = ["agent.invoke"];
+    }
+    if (step.action === "checks.run") step.externalEffects = ["process.execute"];
+  }
   return {
     ...structuredClone(base),
     id: `feature-${risk}`,
     description: `${base.description} (${risk} risk profile)`,
-    steps
+    steps: exactEffects.some((effect) => !["agent.invoke", "process.execute"].includes(effect))
+      ? [...steps.slice(0, -1), {
+          id: "external-effects",
+          action: "external.perform",
+          reads: ["**"],
+          writes: [],
+          externalEffects: exactEffects.filter((effect) => !["agent.invoke", "process.execute"].includes(effect))
+        }, steps.at(-1)!]
+      : steps
   };
 }

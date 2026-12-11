@@ -20,6 +20,8 @@ Phase F5 needs one canonical workflow definition to drive human, CI, and AI-tool
 - Action handlers return their actual writes and external effects. The engine rejects paths or effect identifiers that the step did not declare. Delegated-agent writes additionally require a real ownership manifest and must resolve to one of the step's allowed ownership classes.
 - A journal store is an injected port. The engine persists progress before execution and after each step, resumes at the first incomplete step, rejects journal drift, and does not persist raw inputs or handler output.
 - Agent delegation requires an explicit ownership allowlist and fails closed when execution has no ownership manifest. Adapter generation remains a subsequent F5 slice.
+- Approval workflows require a durable plan store. Before execution can reach `approval.require`, the engine checks that every action handler is registered, declared effects are supported, delegated work has an ownership manifest, and exact declared output paths resolve to an allowed owner. The plan and workflow definition are persisted before journal execution; raw inputs remain represented only by their digest.
+- Task selection binds known paths, owner classes, and effects into the workflow. Routine `agent.invoke` and `process.execute` effects do not by themselves raise the risk tier; sensitive paths and consequential effects retain explicit approval.
 
 ## Consequences
 
@@ -27,6 +29,8 @@ Phase F5 needs one canonical workflow definition to drive human, CI, and AI-tool
 - Completed steps are not replayed after an approval pause or recoverable action failure.
 - The engine can enforce declared output boundaries but cannot observe undeclared reads inside a handler; handlers remain trusted ports and adapters must preserve the supplied scope.
 - Journal implementations can be local or hosted without changing execution semantics, provided they preserve the journal contract.
+- Approval prompts cannot be produced from a plan that lacks durable persistence or execution readiness. Unclassified selected paths fail before approval.
+- Workflow action handlers remain an explicit integration port. Flower does not provide an AI runtime or fabricate missing handlers.
 
 ## Alternatives considered
 

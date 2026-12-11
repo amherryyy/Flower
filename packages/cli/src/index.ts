@@ -13,6 +13,7 @@ import {
   InitializationError,
   LATEST_PROJECT_SCHEMA_VERSION,
   LocalReleasePackageStore,
+  LocalWorkflowJournalStore,
   LocalUpdatePlanStore,
   ModuleAddError,
   ModuleDispositionError,
@@ -28,6 +29,7 @@ import {
   applyInitPlan,
   applyUpdatePlan,
   checkProjectSecurity,
+  classifyPath,
   combineValidationResults,
   createInitPlan,
   createAdoptionPlan,
@@ -100,7 +102,7 @@ interface DoctorCheck {
 
 function parseArguments(argv: string[]): ParsedArguments {
   const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -886,7 +888,7 @@ function printHelp(): void {
   process.stdout.write("  flower validate [project-or-json-path] [--json]\n");
   process.stdout.write("  flower doctor [project-path] [--json]\n");
   process.stdout.write("  flower status [project-path] [--json]\n");
-  process.stdout.write("  flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--json]\n");
+  process.stdout.write("  flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--persist] [--json]\n");
   process.stdout.write("  flower verify [project-path] [--profile quick|standard|critical] [--json]\n");
   process.stdout.write("  flower update --plan [--release-package <path>] [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower update --apply <plan-id> [--approve <ids>] [--project <path>] [--json]\n");
@@ -1517,34 +1519,52 @@ async function main(): Promise<number> {
       process.stderr.write("Usage: flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--json]\n");
       return EXIT.invalidArguments;
     }
-    const unsupported = unsupportedValueOptions(args, ["summary", "files", "external-effects", "task-id"]);
+    const unsupported = unsupportedValueOptions(args, ["summary", "files", "external-effects", "task-id", "project"]);
     if (unsupported.length > 0 || !args.values.summary || args.dryRun || !args.install || args.initializeGit) {
-      process.stderr.write("flower workflow select requires --summary and accepts --files, --external-effects, --task-id, and --json\n");
+      process.stderr.write("flower workflow select requires --summary and accepts --files, --external-effects, --task-id, --project, --persist, and --json\n");
       return EXIT.invalidArguments;
     }
     try {
+      const selectedFiles = args.values.files ? commaSeparated(args.values.files) : [];
+      const externalEffects = args.values["external-effects"] ? commaSeparated(args.values["external-effects"]) : [];
       const selection = selectTaskWorkflow({
         summary: args.values.summary,
-        ...(args.values.files ? { files: commaSeparated(args.values.files) } : {}),
-        ...(args.values["external-effects"] ? { externalEffects: commaSeparated(args.values["external-effects"]) } : {})
+        ...(selectedFiles.length > 0 ? { files: selectedFiles } : {}),
+        ...(externalEffects.length > 0 ? { externalEffects } : {})
       });
       const [baseWorkflow, workflowSchema] = await Promise.all([
         loadJson(path.join(workflowRoot(), "feature.json")),
         loadJson(path.join(schemaRoot(), "workflow", "v1.json"))
       ]);
-      const workflow = workflowForRisk(baseWorkflow as WorkflowDefinition, selection.risk);
+      const projectRoot = path.resolve(args.values.project ?? ".");
+      const ownership = JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest;
+      const owners = [...new Set(selectedFiles.map((file) => {
+        const classification = classifyPath(ownership, file);
+        if (classification.conflict || !classification.rule) throw new Error(`Selected path has no unambiguous owner: ${file}`);
+        return classification.rule.owner;
+      }))].sort();
+      const workflow = workflowForRisk(baseWorkflow as WorkflowDefinition, selection.risk, { files: selectedFiles, owners, externalEffects });
+      const executableActions = new Set(["project.validate", "feature.plan", "approval.require", "agent.delegate", "checks.run", "verification.write", "external.perform"]);
+      const executableEffects = new Set(["agent.invoke", "process.execute", "network.publish"]);
+      for (const step of workflow.steps) {
+        if (!executableActions.has(step.action)) throw new Error(`Workflow action is not executable by this adapter: ${step.action}`);
+        const unsupported = step.externalEffects.filter((effect) => !executableEffects.has(effect));
+        if (unsupported.length > 0) throw new Error(`Workflow effects are not executable by this adapter: ${unsupported.join(", ")}`);
+      }
       const plan = createWorkflowPlan(
         workflowSchema as object,
         workflow,
         { taskId: args.values["task-id"] ?? "local-task", summary: args.values.summary },
-        ["project.validate", "feature.plan", "agent.delegate", "checks.run", "verification.write"]
+        ["project.validate", "feature.plan", "approval.require", "agent.delegate", "checks.run", "verification.write", "external.perform"]
       );
-      if (args.json) process.stdout.write(`${JSON.stringify({ selection, plan }, null, 2)}\n`);
+      await new LocalWorkflowJournalStore(projectRoot).savePlan({ schemaVersion: 1, plan, workflow });
+      if (args.json) process.stdout.write(`${JSON.stringify({ selection, plan, persisted: true }, null, 2)}\n`);
       else {
         process.stdout.write(`Selected ${selection.risk.toUpperCase()} workflow ${selection.workflowId}.\n`);
         selection.reasons.forEach((reason) => process.stdout.write(`- ${reason}\n`));
         if (selection.sensitiveFiles.length > 0) process.stdout.write(`Sensitive paths: ${selection.sensitiveFiles.join(", ")}\n`);
         process.stdout.write(`Plan: ${plan.planId}\n`);
+        process.stdout.write(`Persisted: .flower/journal/workflows/${plan.planId}.plan.json\n`);
         plan.steps.forEach((step, index) => process.stdout.write(`${index + 1}. ${step.id}: ${step.action}${step.checks ? ` [${step.checks.join(", ")}]` : ""}\n`));
       }
       return EXIT.success;

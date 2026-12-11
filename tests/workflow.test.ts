@@ -11,6 +11,7 @@ import {
   type WorkflowDefinition,
   type WorkflowJournalStore,
   type OwnershipManifest,
+  type PersistedWorkflowPlan,
   type WorkflowRunJournal
 } from "../packages/kernel/src/index.js";
 
@@ -78,6 +79,7 @@ const ownership: OwnershipManifest = {
 
 class MemoryJournalStore implements WorkflowJournalStore {
   journal?: WorkflowRunJournal;
+  plan?: PersistedWorkflowPlan;
   saves: WorkflowRunJournal[] = [];
 
   async load(): Promise<WorkflowRunJournal | undefined> {
@@ -87,6 +89,14 @@ class MemoryJournalStore implements WorkflowJournalStore {
   async save(journal: WorkflowRunJournal): Promise<void> {
     this.journal = structuredClone(journal);
     this.saves.push(structuredClone(journal));
+  }
+
+  async loadPlan(): Promise<PersistedWorkflowPlan | undefined> {
+    return this.plan ? structuredClone(this.plan) : undefined;
+  }
+
+  async savePlan(plan: PersistedWorkflowPlan): Promise<void> {
+    this.plan = structuredClone(plan);
   }
 }
 
@@ -175,7 +185,7 @@ describe("F5 typed workflow engine", () => {
       ["checks.run", async ({ step }) => { calls.push(step.id); return { writes: [], externalEffects: ["process.execute"] }; }]
     ]);
 
-    const waiting = await executeWorkflow(plan, workflow, inputs, handlers, store);
+    const waiting = await executeWorkflow(plan, workflow, inputs, handlers, store, { ownership });
     expect(waiting.status).toBe("awaiting-approval");
     expect(waiting.nextStepIndex).toBe(1);
     expect(calls).toEqual(["preflight"]);
@@ -207,6 +217,7 @@ describe("F5 typed workflow engine", () => {
       ["project.validate", async () => { preflightCalls += 1; return { writes: [], externalEffects: [] }; }],
       ["agent.delegate", async () => {
         implementationCalls += 1;
+        if (implementationCalls === 1) throw new Error("simulated recoverable action failure");
         return { writes: ["src/feature.ts"], externalEffects: ["agent.invoke"] };
       }],
       ["checks.run", report([], ["process.execute"])]
@@ -218,17 +229,14 @@ describe("F5 typed workflow engine", () => {
         verifyApproval: async () => true
       })
     ).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.ownershipUnavailable" });
-    expect(store.journal).toMatchObject({
-      status: "failed",
-      nextStepIndex: 2,
-      errorCode: "workflow.ownershipUnavailable"
-    });
+    expect(store.journal).toBeUndefined();
 
-    const resumed = await executeWorkflow(plan, workflow, inputs, handlers, store, {
-      approvalEvidence: [approvalFor(plan)],
-      verifyApproval: async () => true,
-      ownership
-    });
+    await expect(executeWorkflow(plan, workflow, inputs, handlers, store, {
+      approvalEvidence: [approvalFor(plan)], verifyApproval: async () => true, ownership
+    })).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.actionFailed" });
+    expect(store.journal).toMatchObject({ status: "failed", nextStepIndex: 2 });
+
+    const resumed = await executeWorkflow(plan, workflow, inputs, handlers, store, { approvalEvidence: [approvalFor(plan)], verifyApproval: async () => true, ownership });
     expect(resumed.status).toBe("completed");
     expect(preflightCalls).toBe(1);
     expect(implementationCalls).toBe(2);
@@ -264,12 +272,13 @@ describe("F5 typed workflow engine", () => {
       ["agent.delegate", report(["src/feature.ts"], ["agent.invoke"])],
       ["checks.run", report([], ["process.execute"])]
     ]);
-    const waiting = await executeWorkflow(plan, workflow, inputs, handlers, store);
+    const waiting = await executeWorkflow(plan, workflow, inputs, handlers, store, { ownership });
     expect(waiting.status).toBe("awaiting-approval");
 
     const invalidApproval = await executeWorkflow(plan, workflow, inputs, handlers, store, {
       approvalEvidence: [approvalFor(plan)],
-      verifyApproval: async () => false
+      verifyApproval: async () => false,
+      ownership
     });
     expect(invalidApproval.status).toBe("awaiting-approval");
 

@@ -5,6 +5,7 @@ import type {
   WorkflowDefinition,
   WorkflowJournalStore,
   WorkflowPlan,
+  PersistedWorkflowPlan,
   WorkflowRunJournal,
   WorkflowRunOptions,
   WorkflowStepDefinition,
@@ -353,6 +354,32 @@ export async function executeWorkflow(
     throw new WorkflowExecutionError("Workflow inputs changed after planning", "workflow.inputDrift");
   }
 
+  const requiresDurablePlan = plan.steps.some((step) => step.action === APPROVAL_ACTION);
+  if (requiresDurablePlan && !journalStore.savePlan) {
+    throw new WorkflowExecutionError("Approval workflows require durable plan persistence before execution", "workflow.planPersistenceUnavailable");
+  }
+  for (const step of plan.steps) {
+    if (step.action !== APPROVAL_ACTION && !handlers.has(step.action)) {
+      throw new WorkflowExecutionError(`Workflow is not execution-ready: no handler is registered for '${step.action}'`, "workflow.handlerMissing");
+    }
+    if (step.action === "agent.delegate" && !options.ownership) {
+      throw new WorkflowExecutionError("Workflow is not execution-ready: delegated writes require an ownership manifest", "workflow.ownershipUnavailable");
+    }
+    const unsupportedEffects = step.externalEffects.filter((effect) => !["agent.invoke", "process.execute", "network.publish"].includes(effect));
+    if (unsupportedEffects.length > 0) throw new WorkflowExecutionError(`Workflow declares unsupported effects: ${unsupportedEffects.join(", ")}`, "workflow.effectUnsupported");
+    if (options.ownership && step.ownership) {
+      for (const writtenPath of step.writes.filter((pattern) => !pattern.includes("*") && !pattern.includes("?"))) {
+        const classification = classifyPath(options.ownership, writtenPath);
+        if (classification.conflict || !classification.rule || !step.ownership.allow.includes(classification.rule.owner)) {
+          throw new WorkflowExecutionError(`Workflow ownership is not ready for '${writtenPath}'`, "workflow.ownershipDenied");
+        }
+      }
+    }
+  }
+  if (journalStore.savePlan) {
+    await journalStore.savePlan({ schemaVersion: 1, plan: structuredClone(plan), workflow: structuredClone(workflow) });
+  }
+
   const stored = await journalStore.load(plan.planId);
   const journal = stored ?? initialJournal(plan);
   verifyJournal(journal, plan);
@@ -461,4 +488,19 @@ export async function executeWorkflow(
   journal.status = "completed";
   await journalStore.save(journal);
   return journal;
+}
+
+/** Recover only the exact persisted definition and digest-bound plan; callers re-supply private inputs. */
+export async function loadPersistedWorkflowPlan(
+  planId: string,
+  journalStore: WorkflowJournalStore
+): Promise<PersistedWorkflowPlan | undefined> {
+  const artifact = await journalStore.loadPlan?.(planId);
+  if (!artifact) return undefined;
+  verifyWorkflowPlan(artifact.plan);
+  if (artifact.plan.planId !== planId || digest(artifact.workflow) !== artifact.plan.workflow.digest ||
+      digest(artifact.workflow.steps.map(cloneStep)) !== digest(artifact.plan.steps)) {
+    throw new WorkflowExecutionError("Persisted workflow plan does not match its definition", "workflow.planDrift");
+  }
+  return structuredClone(artifact);
 }

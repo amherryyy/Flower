@@ -32,7 +32,8 @@ describe("adaptive task workflow selection", () => {
     const sensitive = selectTaskWorkflow({ summary: "Change login", files: ["src/auth/session.ts"] });
     expect(sensitive.workflowId).toBe("feature-critical");
     expect(sensitive.sensitiveFiles).toEqual(["src/auth/session.ts"]);
-    expect(selectTaskWorkflow({ summary: "Publish", externalEffects: ["release.publish"] }).risk).toBe("critical");
+    expect(selectTaskWorkflow({ summary: "Routine", externalEffects: ["agent.invoke", "process.execute"] }).risk).toBe("standard");
+    expect(selectTaskWorkflow({ summary: "Publish", externalEffects: ["network.publish"] }).risk).toBe("critical");
   });
 
   it("keeps broad routine changes standard and rejects empty summaries", () => {
@@ -62,13 +63,17 @@ describe("adaptive task workflow selection", () => {
     const base = await featureWorkflow();
     const schema = JSON.parse(await readFile("schemas/workflow/v1.json", "utf8")) as object;
     const selection = selectTaskWorkflow({ summary: "Update auth", files: ["src/auth.ts"] });
+    const workflow = workflowForRisk(base, selection.risk, { files: ["src/auth.ts"], owners: ["framework"], externalEffects: ["network.publish"] });
     const plan = createWorkflowPlan(
       schema,
-      workflowForRisk(base, selection.risk),
+      workflow,
       { taskId: "FLOWER-100", summary: "Update auth" },
-      ["project.validate", "feature.plan", "agent.delegate", "checks.run", "verification.write"]
+      ["project.validate", "feature.plan", "approval.require", "agent.delegate", "checks.run", "verification.write", "external.perform"]
     );
     expect(plan.workflow.id).toBe(selection.workflowId);
     expect(plan.steps.some(({ action }) => action === "approval.require")).toBe(true);
+    expect(plan.steps.find(({ id }) => id === "implement")?.writes).toEqual(["src/auth.ts"]);
+    expect(plan.steps.find(({ id }) => id === "implement")?.ownership?.allow).toEqual(["framework"]);
+    expect(plan.steps.find(({ id }) => id === "external-effects")?.externalEffects).toEqual(["network.publish"]);
   });
 });

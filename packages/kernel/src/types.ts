@@ -1010,6 +1010,12 @@ export interface WorkflowPlan {
   steps: WorkflowStepDefinition[];
 }
 
+export interface PersistedWorkflowPlan {
+  schemaVersion: 1;
+  plan: WorkflowPlan;
+  workflow: WorkflowDefinition;
+}
+
 export type WorkflowStepStatus = "pending" | "completed" | "failed" | "awaiting-approval";
 
 export interface WorkflowRunJournal {
@@ -1061,6 +1067,8 @@ export type WorkflowActionHandler = (
 export interface WorkflowJournalStore {
   load(planId: string): Promise<WorkflowRunJournal | undefined>;
   save(journal: WorkflowRunJournal): Promise<void>;
+  loadPlan?(planId: string): Promise<PersistedWorkflowPlan | undefined>;
+  savePlan?(artifact: PersistedWorkflowPlan): Promise<void>;
 }
 
 export interface WorkflowRunOptions {

@@ -30,12 +30,13 @@ interface AdapterProfile {
 const SUPPORTED_ACTIONS = new Set([
   "project.validate",
   "feature.plan",
+  "external.perform",
   "approval.require",
   "agent.delegate",
   "checks.run",
   "verification.write"
 ]);
-const SUPPORTED_EFFECTS = new Set(["agent.invoke", "process.execute"]);
+const SUPPORTED_EFFECTS = new Set(["agent.invoke", "process.execute", "network.publish"]);
 const PROFILES: AdapterProfile[] = [
   { id: "codex", displayName: "Codex", path: "AGENTS.md", actions: SUPPORTED_ACTIONS, effects: SUPPORTED_EFFECTS },
   { id: "claude", displayName: "Claude", path: "CLAUDE.md", actions: SUPPORTED_ACTIONS, effects: SUPPORTED_EFFECTS }

@@ -167,6 +167,7 @@ Authentication, authorization, persistent-data migration, security policy, archi
 
 Routing begins with declared paths, effects, and rules. Prefer rules, scripts, and static analysis before a classifier or another model call.
 
+
 ## 9. Deterministic verification
 
 Flower should eventually expose one consistent `flower verify` interface backed by project-declared commands rather than model judgment.
