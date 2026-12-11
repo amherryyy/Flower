@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     testTimeout: 15_000,
+    maxWorkers: 2,
     coverage: {
       reporter: ["text", "json", "html"]
     }

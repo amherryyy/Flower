@@ -202,7 +202,7 @@ describe("F7 transactional update application", () => {
 
     for (const effects of [
       {
-        dependencyChanges: [{ name: "@flower/kernel", kind: "update" as const, fromVersion: "0.1.0", toVersion: "0.2.0" }]
+        dependencyChanges: [{ name: "@amher/kernel", kind: "update" as const, fromVersion: "0.1.0", toVersion: "0.2.0" }]
       },
       {
         databaseMigrations: [{

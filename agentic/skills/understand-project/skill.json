@@ -32,15 +32,15 @@
   "provenance": {
     "kind": "first-party",
     "source": "flower-framework",
-    "revision": "bundled:0.1.0",
+    "revision": "bundled:0.2.0-preview.0",
     "author": "Flower maintainers",
-    "license": "UNLICENSED"
+    "license": "Apache-2.0"
   },
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 2261,
-      "digest": "sha256:5fc538dce49fd1c2af6e514a4a8711ac4d70cae6802454df4809edbd8e13c4f9"
+      "bytes": 4678,
+      "digest": "sha256:a969d448f56c0cabe220dc8e772207ea4faa10eb6d4c2f718b6387e927abba2f"
     }
   ]
 }

@@ -5,9 +5,11 @@
 **Specification date:** 2026-09-18  
 **Ownership:** Independent, user-owned implementation  
 
+**Current direction:** This specification preserves historical implementation requirements. For the active product identity and milestone sequence, follow [ADR 0052](docs/decisions/0052-revised-project-direction.md); for private local packaging and F8, follow [ADR 0051](docs/decisions/0051-private-local-development-distribution.md). Where the historical text differs, those accepted ADRs govern.
+
 ## 1. Purpose
 
-Flower is a development framework for creating, maintaining, and upgrading structured software projects with reliable AI assistance.
+Flower is a practical, reusable AI-powered software development toolkit that enhances existing coding agents, initially Codex. It helps developers improve software quality, consistency, technical knowledge, efficiency, and verification in new and existing repositories. Flower is not a replacement for a coding agent or a standalone agent platform.
 
 Flower combines:
 
@@ -1066,18 +1068,13 @@ The MVP deliberately excludes AI chat, scheduling, billing, analytics, BIR, mark
 
 **Exit criteria:** representative existing projects can be adopted reproducibly without changing pre-existing project-owned bytes by default, and one real package-bound 0.1-to-0.2 filesystem update applies transactionally in the certified development profile, rejects stale state, rolls back injected filesystem failures, preserves project-owned bytes, and produces a repeatable verified result. Dependency and database effects must be reported as explicit unsupported effects rather than executed.
 
-### Phase F8 — Packaging, releases, and developer experience
+### Phase F8 — Private local packaging and developer experience
 
-- Final public package names and supported installation paths for the CLI and reusable runtime packages.
-- Versioned release automation, immutable artifacts, provenance, checksums, changelogs, release notes, and compatibility documentation.
-- Clean-machine `npx` or equivalent local invocation without cloning the Flower source repository.
-- Actionable interactive and JSON diagnostics, quick-start documentation, and upgrade guidance.
-- Installation and initialization smoke tests on Windows, macOS, and Linux.
-- Initial profile diagnostics for TypeScript, Next.js App Router, npm, Supabase, GitHub Actions, and Vercel; recognition of another stack is not a certification claim.
+Under [ADR 0051](docs/decisions/0051-private-local-development-distribution.md), F8 verifies Flower from its private repository checkout and local npm workspaces. The packed-artifact smoke installs exact local package archives into a clean temporary directory and exercises initialization, validation, module application, and transactional updating of a disposable fixture. CI is configured to run the smoke on Windows, macOS, and Linux.
 
-**Non-goals:** a hosted control plane, a third-party marketplace, automatic production deployment, or compatibility claims for untested runtimes and package managers.
+**Non-goals:** public npm publication, registry publisher identity, installation without access to the local repository, a hosted control plane, a third-party marketplace, or automatic production deployment.
 
-**Exit criteria:** a published prerelease installs on clean supported systems and can initialize, validate, add a module to, and update a fixture project using only documented commands; the produced packages and release metadata are traceable to one reviewed source revision.
+**Exit criteria:** the supported local commands build, pack, install, and exercise the CLI; the smoke applies a module and a package-bound update transactionally; local type checks, tests, diagnostics, security checks, and generated-state checks pass; and cross-platform CI evidence is recorded or the project owner explicitly accepts its unavailability. Do not claim cross-platform certification from CI configuration alone.
 
 ### Phase F9 — Deployment and hosted Supabase integration
 
@@ -1128,11 +1125,11 @@ The MVP deliberately excludes AI chat, scheduling, billing, analytics, BIR, mark
 
 **Exit criteria:** verified skill and hook fixtures install and update transactionally; Husky and CI agree on required checks across supported platforms; design references fail closed on unknown reuse rights; policy fixtures for two materially different jurisdictions remain traceable to project facts and primary sources; consent tests prove that non-essential storage does not activate before a valid choice; and an external pilot passes the F12 exit audit.
 
-### Post-F6 sequencing rule
+### Historical post-F6 sequencing rule
 
 F7 through F12 are approved extensions to the original MVP roadmap. They are sequential framework phases, although an external pilot application may develop in parallel as a consumer. Pilot needs do not automatically become Flower features: a framework change requires a reusable contract, an architecture decision, and tests independent of the pilot repository. Each phase ends with an exit audit before the next phase is declared complete.
 
-Bounded agentic-engineering assets may evolve across phases because Flower already supports deterministic agent adapters and scoped workflows. Early assets must remain repository-local, declarative, inspect-only by default, and subordinate to the kernel's ownership, approval, and effect boundaries. Verified third-party skill installation, lifecycle hooks, Husky integration, catalogs, and distribution remain F12 work and cannot be claimed by an earlier phase.
+This F7–F12 sequence records the earlier framework roadmap. The active project direction is the M0–M6 roadmap in [ADR 0052](docs/decisions/0052-revised-project-direction.md). Existing security, ownership, approval, and transaction boundaries remain in force; public distribution is superseded by ADR 0051, and hosted integrations, ecosystem commitments, and broad F12 proposals are deferred as described in ADR 0052.
 
 ## 30. First development decisions
 

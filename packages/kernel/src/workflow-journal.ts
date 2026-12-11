@@ -53,6 +53,7 @@ function parseJournal(value: unknown): WorkflowRunJournal {
     "status",
     "nextStepIndex",
     "steps",
+    ...(value.approvals === undefined ? [] : ["approvals"]),
     ...(value.errorCode === undefined ? [] : ["errorCode"])
   ];
   if (!exactKeys(value, allowedKeys)) throw new Error("journal contains unknown or missing fields");
@@ -85,6 +86,18 @@ function parseJournal(value: unknown): WorkflowRunJournal {
     ) {
       throw new Error("journal step is invalid");
     }
+  }
+  if (value.approvals !== undefined) {
+    if (!Array.isArray(value.approvals) || value.approvals.some((evidence) => {
+      if (!isRecord(evidence) || !exactKeys(evidence, [
+        "provider", "repository", "issueNumber", "commentId", "approverLogin", "approverId", "planId", "planDigest", "stepId"
+      ])) return true;
+      return evidence.provider !== "github" || typeof evidence.repository !== "string" ||
+        !Number.isSafeInteger(evidence.issueNumber) || (evidence.issueNumber as number) < 1 ||
+        !Number.isSafeInteger(evidence.commentId) || (evidence.commentId as number) < 1 ||
+        typeof evidence.approverLogin !== "string" || !Number.isSafeInteger(evidence.approverId) ||
+        typeof evidence.planId !== "string" || typeof evidence.planDigest !== "string" || typeof evidence.stepId !== "string";
+    })) throw new Error("journal approval evidence is invalid");
   }
   return structuredClone(value) as unknown as WorkflowRunJournal;
 }

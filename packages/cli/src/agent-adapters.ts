@@ -13,7 +13,7 @@ import {
   type ProjectManifest,
   type ValidationResult,
   type WorkflowDefinition
-} from "@flower/kernel";
+} from "@amher/kernel";
 
 export interface AgentAdapterCliContext {
   projectRoot: string;
@@ -21,17 +21,17 @@ export interface AgentAdapterCliContext {
   stateSchema: object;
 }
 
-function repositoryRoot(): string {
+function resourceRoot(): string {
   const currentFile = fileURLToPath(import.meta.url);
-  return path.resolve(path.dirname(currentFile), "../../..");
+  return path.resolve(path.dirname(currentFile), "../resources");
 }
 
 function schemaPath(kind: string): string {
-  return path.join(repositoryRoot(), "schemas", kind, "v1.json");
+  return path.join(resourceRoot(), "schemas", kind, "v1.json");
 }
 
 function workflowRoot(): string {
-  return path.join(repositoryRoot(), "workflows");
+  return path.join(resourceRoot(), "workflows");
 }
 
 function projectPath(value: string): string {
@@ -196,7 +196,8 @@ async function sourcePaths(root: string, realRoot: string): Promise<{
     "FLOWER_SPEC.md",
     "FLOWER_AGENTIC_SPEC.md",
     "FLOWER_ARCHITECTURE_AUDIT.md",
-    "docs/PROJECT_CONTEXT.md"
+    "docs/PROJECT_CONTEXT.md",
+    "agentic/AGENT_GUIDELINES.md"
   ];
   const existingPolicies: string[] = [];
   for (const candidate of directPolicies) {

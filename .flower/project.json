@@ -9,8 +9,8 @@
     "domain": "application-development"
   },
   "flower": {
-    "version": "0.1.0",
-    "channel": "development"
+    "version": "0.2.0-preview.0",
+    "channel": "preview"
   },
   "stack": {
     "language": "typescript",
@@ -20,8 +20,8 @@
   "modules": {
     "audit": "1.0.0",
     "auth": "1.0.0",
-    "cli": "0.1.0",
-    "kernel": "0.1.0",
+    "cli": "0.2.0-preview.0",
+    "kernel": "0.2.0-preview.0",
     "limits": "1.0.0",
     "organizations": "1.0.0",
     "rbac": "1.0.0"
@@ -104,11 +104,6 @@
     "verifiedAgentSkills": true,
     "boundedAgenticEngineering": true,
     "agenticFeaturePlanning": true
-  },
-  "quality": {
-    "minimumCoverage": 80,
-    "requireArchitectureCheck": true,
-    "requireSecurityCheck": true
   },
   "adapters": {
     "codex": true,

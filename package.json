@@ -1,6 +1,7 @@
 {
   "name": "flower-framework",
-  "version": "0.1.0",
+  "version": "0.2.0-preview.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Flower framework workspace",
   "type": "module",
@@ -11,10 +12,11 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
-    "typecheck": "npm run build -w @flower/kernel && npm run typecheck -w @flower/kernel && npm run typecheck -w @flower/cli",
+    "typecheck": "npm run build -w @amher/kernel && npm run typecheck -w @amher/kernel && npm run typecheck -w @amher/cli",
     "test": "npm run build && vitest run",
     "flower": "node packages/cli/dist/index.js",
     "flower:security": "npm run flower -- security check",
+    "package:smoke": "node scripts/package-smoke.mjs",
     "audit:dependencies": "npm audit --audit-level=high"
   },
   "engines": {

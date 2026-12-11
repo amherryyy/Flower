@@ -356,6 +356,43 @@ export async function executeWorkflow(
   const stored = await journalStore.load(plan.planId);
   const journal = stored ?? initialJournal(plan);
   verifyJournal(journal, plan);
+
+  const approvalSteps = new Set(plan.steps.filter((step) => step.action === APPROVAL_ACTION).map((step) => step.id));
+  const providedEvidence = options.approvalEvidence ?? [];
+  if (providedEvidence.some((evidence) =>
+    evidence.planId !== plan.planId || evidence.planDigest !== plan.digest || !approvalSteps.has(evidence.stepId)
+  ) || new Set(providedEvidence.map((evidence) => evidence.stepId)).size !== providedEvidence.length) {
+    throw new WorkflowExecutionError("Approval evidence does not match this verified plan", "workflow.approvalDrift");
+  }
+
+  const verifyApproval = async (evidence: (typeof providedEvidence)[number]): Promise<boolean> => {
+    if (!options.verifyApproval) return false;
+    try {
+      return await options.verifyApproval(evidence);
+    } catch {
+      return false;
+    }
+  };
+  for (const evidence of journal.approvals ?? []) {
+    if (
+      evidence.planId !== plan.planId || evidence.planDigest !== plan.digest || !approvalSteps.has(evidence.stepId) ||
+      !await verifyApproval(evidence)
+    ) {
+      throw new WorkflowExecutionError(
+        "Persisted workflow approval could not be revalidated by its trusted source",
+        "workflow.approvalUnverified"
+      );
+    }
+  }
+  for (let index = 0; index < journal.nextStepIndex; index += 1) {
+    const step = plan.steps[index];
+    if (step?.action === APPROVAL_ACTION && !journal.approvals?.some((evidence) => evidence.stepId === step.id)) {
+      throw new WorkflowExecutionError(
+        "A completed approval step has no trusted approval evidence",
+        "workflow.approvalUnverified"
+      );
+    }
+  }
   if (journal.status === "completed") return journal;
 
   journal.status = "running";
@@ -366,19 +403,20 @@ export async function executeWorkflow(
   }
   await journalStore.save(journal);
 
-  const approvals = new Set(options.approvals ?? []);
   while (journal.nextStepIndex < plan.steps.length) {
     const index = journal.nextStepIndex;
     const step = plan.steps[index]!;
     const journalStep = journal.steps[index]!;
 
     if (step.action === APPROVAL_ACTION) {
-      if (!approvals.has(step.id)) {
+      const evidence = providedEvidence.find((item) => item.stepId === step.id);
+      if (!evidence || !await verifyApproval(evidence)) {
         journalStep.status = "awaiting-approval";
         journal.status = "awaiting-approval";
         await journalStore.save(journal);
         return journal;
       }
+      journal.approvals = [...(journal.approvals ?? []).filter((item) => item.stepId !== step.id), evidence];
       journalStep.status = "completed";
       journal.nextStepIndex += 1;
       await journalStore.save(journal);

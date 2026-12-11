@@ -64,3 +64,6 @@ jobs:
 
       - name: Validate fixture through CLI
         run: npm run flower -- validate tests/fixtures/valid-project
+
+      - name: Smoke test packed CLI installation
+        run: npm run package:smoke

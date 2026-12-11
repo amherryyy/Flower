@@ -2,11 +2,11 @@
 
 ## Status
 
-This is the canonical north star for Flower's agent-assisted engineering architecture. Implementation remains incremental: the current layer provides bounded repository-local skills and generated adapters without claiming the complete F12 hooks, Husky, catalog, MCP, governance, or deployment surface.
+This document describes Flower's agent-assisted engineering practices. The active project identity and M0–M6 roadmap are recorded in [ADR 0052](docs/decisions/0052-revised-project-direction.md). Implementation remains incremental and uses existing coding-agent capabilities.
 
 ## 1. North star
 
-Flower is a vendor-neutral agentic software engineering framework for disciplined AI-assisted development. It is not merely a project generator, prompt collection, vendor configuration, collection of agents, or autonomous coding swarm.
+Flower is a practical, reusable AI-powered software development toolkit that enhances existing coding agents, initially Codex. It is not a replacement coding agent or standalone agent platform.
 
 ```text
 project context + engineering instructions + reusable skills
@@ -235,7 +235,7 @@ Metrics are engineering evidence, not incentives to minimize reasoning at the ex
 - **AF-6 — Model and tool integration:** deepen vendor adapters and add justified MCP capabilities after the manual architecture works.
 - **AF-7 — Evaluation:** compare value with tokens, cost, effort, time, reliability, and maintenance.
 
-The AF track is cross-cutting. It does not replace F7–F12 or permit an unfinished framework phase to be silently declared complete.
+The earlier AF track is cross-cutting implementation guidance within ADR 0052's M0–M6 roadmap. Historical F7–F12 phase descriptions remain in `FLOWER_SPEC.md` for traceability and are reconciled by ADR 0052.
 
 ## 17. Current boundary
 

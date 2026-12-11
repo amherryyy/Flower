@@ -28,10 +28,5 @@
     "structuredLoggingPolicy": true,
     "requestBodyLoggingPrevention": true
   },
-  "quality": {
-    "minimumCoverage": 80,
-    "requireArchitectureCheck": true,
-    "requireSecurityCheck": true
-  },
   "adapters": {}
 }

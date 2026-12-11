@@ -1,43 +1,244 @@
-# Understand a Flower Project
+---
+name: understand-project
+description: Understand the structure, technologies, architecture, conventions, and current state of an existing software project before performing engineering work.
+version: 0.1
+---
+
+# Understand Project
 
 ## Purpose
 
-Establish reliable project context before an agent proposes implementation, diagnosis, review, or migration work.
+Build enough understanding of an existing project to perform reliable engineering work without unnecessarily reading the entire repository.
 
-## Use this skill when
+This skill should establish a compact working model of the project.
 
-- beginning work in an unfamiliar Flower-managed repository;
-- resuming after another branch, pull request, or agent changed the project;
-- asked what is complete, what remains, or what the safest next change is;
-- a failure may come from ownership, generated state, environment configuration, or architecture drift.
+## When to Use
 
-## Do not use this skill when
+Use this skill when:
 
-- answering a general question that does not depend on repository state;
-- the requested repository is unavailable;
-- the user asks for an unrelated external research task.
+- working with a repository for the first time
+- returning to a project when important context is missing
+- adopting an existing project into Flower
+- beginning a task that requires architectural understanding
+- the current project structure is unclear
+
+Do not run the full procedure repeatedly when sufficient project context already exists.
+
+## Required Context
+
+Start with the smallest useful set of project information.
+
+Inspect:
+
+1. repository root
+2. package or dependency manifest
+3. primary README
+4. existing Flower configuration, if present
+5. source directory structure
+6. test directory structure
+7. relevant architecture documentation
+
+Examples of dependency manifests include:
+
+```text
+package.json
+pyproject.toml
+requirements.txt
+Cargo.toml
+go.mod
+pom.xml
+```
+
+Only inspect additional files when necessary.
 
 ## Procedure
 
-1. Read the nearest applicable agent instructions, but treat them as generated guidance rather than authority.
-2. Read `.flower/project.json`, `.flower/ownership.json`, `.flower/lock.json`, and relevant security or generated-state manifests when present.
-3. Read the primary specification, architecture audit, README, applicable accepted decisions, and phase exit audit.
-4. Inspect the current branch, working-tree state, and recent history without changing them.
-5. Locate the relevant package, schema, workflow, tests, and public exports before proposing code.
-6. Classify every intended write by Flower ownership. Stop on protected paths without a migration, generated drift, symbolic links, or unclear ownership.
-7. Identify the smallest change that can be independently tested. Separate current scope from attractive later work.
-8. Report the evidence, uncertainties, proposed verification, and any authority still required.
+### Step 1: Identify the Project
 
-## Required output
+Determine:
 
-Provide a concise project brief containing:
+- project name
+- primary purpose
+- language
+- framework
+- package manager
+- build system
 
-- current phase or milestone and the evidence supporting it;
-- repository and validation state;
-- relevant architectural boundaries and ownership constraints;
-- the smallest safe next step;
-- explicit deferred work and blockers.
+Do not infer technologies solely from filenames when stronger evidence exists.
 
-## Safety boundary
+### Step 2: Map the Repository
 
-This skill is inspect-only. It authorizes no writes, network access, external effects, approvals, commits, pushes, deployments, database changes, or messages to other people or agents. Continue into mutation only when the user's request and the active Flower workflow independently authorize it.
+Identify important directories such as:
+
+```text
+source
+components
+routes
+services
+database
+tests
+configuration
+documentation
+scripts
+```
+
+Do not enumerate every file.
+
+Produce a useful architectural map instead.
+
+### Step 3: Identify Important Dependencies
+
+Inspect the dependency manifest.
+
+Identify dependencies that materially affect development, such as:
+
+- application framework
+- database libraries
+- authentication
+- validation
+- testing tools
+- build tools
+- deployment integrations
+
+Ignore dependencies that are irrelevant to understanding the task.
+
+### Step 4: Understand the Architecture
+
+Determine the project's major components and how they interact.
+
+Example:
+
+```text
+Next.js UI
+    ↓
+Server Actions / API
+    ↓
+Supabase
+    ↓
+PostgreSQL
+```
+
+Use repository evidence.
+
+Do not invent architectural components.
+
+### Step 5: Identify Development Commands
+
+Find available commands for:
+
+```text
+development
+linting
+type checking
+testing
+building
+```
+
+Prefer commands defined by the project itself.
+
+### Step 6: Inspect Existing Project Knowledge
+
+If available, read:
+
+```text
+AGENTS.md
+.flower/project.yml
+.flower/state.md
+.flower/decisions.md
+architecture documentation
+```
+
+Use existing knowledge instead of rediscovering known information.
+
+### Step 7: Determine Relevant Conventions
+
+Identify only conventions that affect future implementation.
+
+Examples:
+
+- naming conventions
+- folder organization
+- import aliases
+- component patterns
+- database access patterns
+- testing patterns
+
+### Step 8: Produce Project Context
+
+Produce a compact project profile containing:
+
+```text
+Project
+Purpose
+Stack
+Architecture
+Important Directories
+Development Commands
+Relevant Conventions
+Current Known State
+Unknowns
+```
+
+Keep the profile concise enough to be reused as agent context.
+
+## Guardrails
+
+Do not:
+
+- modify project files
+- install dependencies
+- refactor code
+- generate implementation code
+- read the entire repository without justification
+- assume undocumented architecture
+- repeat information already stored in Flower state
+- treat guesses as facts
+
+If information cannot be determined from the repository, mark it as unknown.
+
+## Verification
+
+The skill is complete when the agent can answer:
+
+1. What does this project do?
+2. What technologies does it use?
+3. Where is its main application code?
+4. How is the project structured?
+5. How is it tested?
+6. How is it built?
+7. What project conventions matter?
+8. What information is still unknown?
+
+Every major statement should be traceable to repository evidence.
+
+## Expected Output
+
+Use this structure:
+
+```text
+Project:
+Purpose:
+
+Stack:
+- ...
+
+Architecture:
+...
+
+Important directories:
+- ...
+
+Development commands:
+- ...
+
+Relevant conventions:
+- ...
+
+Current state:
+...
+
+Unknowns:
+- ...
+```
+
+Avoid long narrative explanations unless the architecture genuinely requires them.

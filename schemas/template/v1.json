@@ -19,7 +19,8 @@
         "language": { "type": "string", "minLength": 1 },
         "runtime": { "type": "string", "minLength": 1 },
         "web": { "type": "string", "minLength": 1 },
-        "database": { "type": "string", "minLength": 1 }
+        "database": { "type": "string", "minLength": 1 },
+        "packageManager": { "type": "string", "minLength": 1 }
       }
     },
     "files": {
@@ -41,6 +42,36 @@
       "type": "array",
       "items": { "type": "string", "pattern": "^[a-z][a-z0-9:-]*$" },
       "uniqueItems": true
+    },
+    "installCommand": { "$ref": "#/$defs/command" },
+    "verificationCommands": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tests": { "$ref": "#/$defs/command" },
+        "typecheck": { "$ref": "#/$defs/command" },
+        "lint": { "$ref": "#/$defs/command" },
+        "build": { "$ref": "#/$defs/command" }
+      }
+    }
+  },
+  "$defs": {
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable", "args"],
+      "properties": {
+        "executable": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+          "maxLength": 80
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "maxLength": 2048 }
+        }
+      }
     }
   }
 }

@@ -1,0 +1,74 @@
+import { readFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import {
+  createWorkflowPlan,
+  selectTaskWorkflow,
+  verificationChecks,
+  workflowForRisk,
+  type WorkflowDefinition
+} from "../packages/kernel/src/index.js";
+
+async function featureWorkflow(): Promise<WorkflowDefinition> {
+  return JSON.parse(await readFile("packages/cli/resources/workflows/feature.json", "utf8")) as WorkflowDefinition;
+}
+
+describe("adaptive task workflow selection", () => {
+  it("selects quick only for one identified, non-sensitive file", () => {
+    expect(selectTaskWorkflow({ summary: "Fix copy", files: ["README.md"] })).toEqual({
+      risk: "quick",
+      workflowId: "feature-quick",
+      reasons: ["The task is limited to one identified, non-sensitive file with no declared external effects."],
+      sensitiveFiles: []
+    });
+  });
+
+  it("defaults unknown and multi-file scope to standard", () => {
+    expect(selectTaskWorkflow({ summary: "Add a report" }).risk).toBe("standard");
+    expect(selectTaskWorkflow({ summary: "Add a report", files: ["src/report.ts", "tests/report.test.ts"] }).risk)
+      .toBe("standard");
+  });
+
+  it("escalates sensitive files and declared external effects", () => {
+    const sensitive = selectTaskWorkflow({ summary: "Change login", files: ["src/auth/session.ts"] });
+    expect(sensitive.workflowId).toBe("feature-critical");
+    expect(sensitive.sensitiveFiles).toEqual(["src/auth/session.ts"]);
+    expect(selectTaskWorkflow({ summary: "Publish", externalEffects: ["release.publish"] }).risk).toBe("critical");
+  });
+
+  it("keeps broad routine changes standard and rejects empty summaries", () => {
+    const files = Array.from({ length: 11 }, (_, index) => `src/file-${index}.ts`);
+    expect(selectTaskWorkflow({ summary: "Broad refactor", files }).risk).toBe("standard");
+    expect(() => selectTaskWorkflow({ summary: " " })).toThrow("Task summary must not be empty");
+  });
+
+  it("derives profiles from the canonical workflow and keeps critical approval", async () => {
+    const base = await featureWorkflow();
+    const quick = workflowForRisk(base, "quick");
+    const standard = workflowForRisk(base, "standard");
+    const critical = workflowForRisk(base, "critical");
+    const ids = (workflow: WorkflowDefinition) => workflow.steps.map(({ id }) => id);
+
+    expect(quick.id).toBe("feature-quick");
+    expect(ids(quick)).not.toContain("plan");
+    expect(ids(quick)).not.toContain("approve");
+    expect(quick.steps.find(({ action }) => action === "checks.run")?.checks).toEqual(verificationChecks("quick"));
+    expect(ids(standard)).toContain("plan");
+    expect(ids(standard)).not.toContain("approve");
+    expect(critical.steps.find(({ id }) => id === "approve")).toBeDefined();
+    expect(critical.steps.find(({ action }) => action === "checks.run")?.checks).toEqual(verificationChecks("critical"));
+  });
+
+  it("binds the selected tier into the existing deterministic workflow plan", async () => {
+    const base = await featureWorkflow();
+    const schema = JSON.parse(await readFile("schemas/workflow/v1.json", "utf8")) as object;
+    const selection = selectTaskWorkflow({ summary: "Update auth", files: ["src/auth.ts"] });
+    const plan = createWorkflowPlan(
+      schema,
+      workflowForRisk(base, selection.risk),
+      { taskId: "FLOWER-100", summary: "Update auth" },
+      ["project.validate", "feature.plan", "agent.delegate", "checks.run", "verification.write"]
+    );
+    expect(plan.workflow.id).toBe(selection.workflowId);
+    expect(plan.steps.some(({ action }) => action === "approval.require")).toBe(true);
+  });
+});

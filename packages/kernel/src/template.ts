@@ -10,7 +10,7 @@ export function sha256(value: string | Uint8Array): string {
 }
 
 function canonicalTemplateDigest(manifest: TemplateManifest): string {
-  const identity = {
+  const identity: Record<string, unknown> = {
     schemaVersion: manifest.schemaVersion,
     id: manifest.id,
     version: manifest.version,
@@ -20,7 +20,16 @@ function canonicalTemplateDigest(manifest: TemplateManifest): string {
       .sort((left, right) => left.target.localeCompare(right.target)),
     verificationScripts: manifest.verificationScripts
   };
+  if (manifest.installCommand) identity.installCommand = manifest.installCommand;
+  if (manifest.verificationCommands) identity.verificationCommands = manifest.verificationCommands;
   return sha256(JSON.stringify(identity));
+}
+
+function isTemplateCommand(value: unknown): boolean {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value) &&
+    typeof (value as { executable?: unknown }).executable === "string" &&
+    Array.isArray((value as { args?: unknown }).args) &&
+    (value as { args: unknown[] }).args.every((argument) => typeof argument === "string");
 }
 
 function assertTemplateManifest(document: unknown): asserts document is TemplateManifest {
@@ -38,6 +47,18 @@ function assertTemplateManifest(document: unknown): asserts document is Template
     !Array.isArray(candidate.verificationScripts)
   ) {
     throw new Error("Template manifest is missing required fields");
+  }
+  if (candidate.stack.packageManager !== undefined && typeof candidate.stack.packageManager !== "string") {
+    throw new Error("Template stack packageManager must be a string");
+  }
+  if (candidate.installCommand !== undefined && !isTemplateCommand(candidate.installCommand)) {
+    throw new Error("Template installCommand must declare an executable and argument array");
+  }
+  if (candidate.verificationCommands !== undefined) {
+    if (!candidate.verificationCommands || typeof candidate.verificationCommands !== "object" || Array.isArray(candidate.verificationCommands) ||
+        Object.values(candidate.verificationCommands).some((command) => !isTemplateCommand(command))) {
+      throw new Error("Template verificationCommands must map check ids to executable and argument arrays");
+    }
   }
 }
 
@@ -78,6 +99,9 @@ export async function loadAndVerifyTemplate(rootInput: string, schema?: object):
     if (actual !== file.digest) {
       throw new Error(`Template digest mismatch for '${file.source}': expected ${file.digest}, received ${actual}`);
     }
+  }
+  if (manifest.verificationCommands && targets.has(".flower/verification.json")) {
+    throw new Error("Template verificationCommands reserve the generated target '.flower/verification.json'");
   }
 
   return { root, manifest, digest: canonicalTemplateDigest(manifest) };

@@ -1,4 +1,4 @@
-export const FLOWER_VERSION = "0.1.0";
+export const FLOWER_VERSION = "0.2.0-preview.0";
 
 export type DiagnosticSeverity = "error" | "warning";
 
@@ -392,9 +392,17 @@ export interface TemplateManifest {
     runtime: string;
     web: string;
     database: string;
+    packageManager?: string;
   };
   files: TemplateFile[];
   verificationScripts: string[];
+  installCommand?: TemplateCommand;
+  verificationCommands?: Partial<Record<"tests" | "typecheck" | "lint" | "build", TemplateCommand>>;
+}
+
+export interface TemplateCommand {
+  executable: string;
+  args: string[];
 }
 
 export interface VerifiedTemplate {
@@ -408,13 +416,13 @@ export interface InitOptions {
   projectId: string;
   projectName: string;
   templateId: string;
-  packageManager: PackageManagerId;
+  packageManager: string;
   install: boolean;
   initializeGit: boolean;
 }
 
 export interface InitPlanAction {
-  kind: "reserve-directory" | "write-file" | "install-dependencies" | "initialize-git" | "run-script" | "write-journal";
+  kind: "reserve-directory" | "write-file" | "install-dependencies" | "initialize-git" | "run-script" | "run-command" | "write-journal";
   path?: string;
   command?: string;
 }
@@ -428,7 +436,7 @@ export interface InitPlan {
   target: string;
   project: { id: string; name: string };
   template: { id: string; version: string; digest: string };
-  packageManager: PackageManagerId;
+  packageManager: string;
   install: boolean;
   initializeGit: boolean;
   actions: InitPlanAction[];
@@ -1018,7 +1026,21 @@ export interface WorkflowRunJournal {
     action: string;
     status: WorkflowStepStatus;
   }>;
+  approvals?: WorkflowApprovalEvidence[];
   errorCode?: string;
+}
+
+/** A reference to an owner approval that must be revalidated by a trusted source. */
+export interface WorkflowApprovalEvidence {
+  provider: "github";
+  repository: string;
+  issueNumber: number;
+  commentId: number;
+  approverLogin: string;
+  approverId: number;
+  planId: string;
+  planDigest: string;
+  stepId: string;
 }
 
 export interface WorkflowStepReport {
@@ -1042,7 +1064,8 @@ export interface WorkflowJournalStore {
 }
 
 export interface WorkflowRunOptions {
-  approvals?: string[];
+  approvalEvidence?: readonly WorkflowApprovalEvidence[];
+  verifyApproval?: (evidence: WorkflowApprovalEvidence) => Promise<boolean>;
   ownership?: OwnershipManifest;
 }
 

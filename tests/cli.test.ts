@@ -33,6 +33,18 @@ function enableAdapters(projectRoot: string, adapters: Record<string, boolean>):
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+function setProjectFlowerVersion(projectRoot: string, version: string): void {
+  const manifestPath = path.join(projectRoot, ".flower", "project.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { flower: { version: string } };
+  manifest.flower.version = version;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const lockPath = path.join(projectRoot, ".flower", "lock.json");
+  const lock = JSON.parse(readFileSync(lockPath, "utf8")) as { flowerVersion: string };
+  lock.flowerVersion = version;
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
 function releasePackageFixture(): string {
   const directory = temporaryDirectory();
   const migrations = {
@@ -73,7 +85,63 @@ describe("flower CLI", () => {
   it("prints its version", () => {
     const result = run("--version");
     expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe("0.1.0");
+    expect(result.stdout.trim()).toBe("0.2.0-preview.0");
+  });
+
+  it("selects a risk-matched workflow and returns a digest-bound plan", () => {
+    const quick = run("workflow", "select", "--summary", "Fix copy", "--files", "README.md", "--json");
+    expect(quick.status).toBe(0);
+    const quickResult = JSON.parse(quick.stdout) as {
+      selection: { risk: string; workflowId: string };
+      plan: { workflow: { id: string }; steps: Array<{ id: string; action: string }> };
+    };
+    expect(quickResult.selection).toEqual(expect.objectContaining({ risk: "quick", workflowId: "feature-quick" }));
+    expect(quickResult.plan.workflow.id).toBe("feature-quick");
+    expect(quickResult.plan.steps.some(({ action }) => action === "approval.require")).toBe(false);
+
+    const critical = run("workflow", "select", "--summary", "Change authentication", "--files", "src/auth/session.ts", "--json");
+    expect(critical.status).toBe(0);
+    const criticalPlan = JSON.parse(critical.stdout) as { plan: { steps: Array<{ action: string }> } };
+    expect(criticalPlan.plan.steps.some(({ action }) => action === "approval.require")).toBe(true);
+  });
+
+  it("runs only declared scripts and marks missing profile checks as incomplete", () => {
+    const target = path.join(temporaryDirectory(), "verification-project");
+    mkdirSync(target);
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "verification-project",
+      packageManager: "npm@10.0.0",
+      scripts: {
+        test: "node -e \"process.exit(0)\"",
+        typecheck: "node -e \"process.exit(0)\""
+      }
+    }));
+    const result = run("verify", target, "--profile", "standard", "--json");
+    expect(result.status).toBe(1);
+    const report = JSON.parse(result.stdout) as {
+      status: string;
+      checks: Array<{ id: string; status: string; command?: string }>;
+    };
+    expect(report.status).toBe("incomplete");
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "tests", status: "passed", command: "npm run test" }));
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "typecheck", status: "passed", command: "npm run typecheck" }));
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "lint", status: "skipped" }));
+  });
+
+  it("fails verification when a declared test script fails", () => {
+    const target = path.join(temporaryDirectory(), "failing-verification-project");
+    mkdirSync(target);
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "failing-verification-project",
+      packageManager: "npm@10.0.0",
+      scripts: { test: "node -e \"process.exit(4)\"" }
+    }));
+    const result = run("verify", target, "--profile", "quick", "--json");
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({
+      status: "failed",
+      checks: [expect.objectContaining({ id: "tests", status: "failed", exitCode: 4 })]
+    }));
   });
 
   it("validates a project directory", () => {
@@ -563,8 +631,8 @@ describe("flower CLI", () => {
     expect(output.persisted).toBe(true);
     expect(output.plan).toEqual(expect.objectContaining({
       state: "unchanged",
-      currentVersion: "0.1.0",
-      targetVersion: "0.1.0"
+      currentVersion: "0.2.0-preview.0",
+      targetVersion: "0.2.0-preview.0"
     }));
     expect(readFileSync(output.persistedPath, "utf8")).toContain(output.plan.planId);
 
@@ -594,6 +662,7 @@ describe("flower CLI", () => {
     const target = path.join(temporaryDirectory(), "package-update-project");
     const release = releasePackageFixture();
     expect(run("init", target, "--name", "Package Update", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
 
     const planned = run("update", "--plan", "--release-package", release, "--project", target, "--json");
     expect(planned.status).toBe(0);
@@ -628,6 +697,7 @@ describe("flower CLI", () => {
     const dryRunTarget = path.join(temporaryDirectory(), "package-dry-run");
     const release = releasePackageFixture();
     expect(run("init", dryRunTarget, "--name", "Package Dry Run", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(dryRunTarget, "0.1.0");
     const dryRun = run("update", "--plan", "--release-package", release, "--project", dryRunTarget, "--dry-run", "--json");
     expect(dryRun.status).toBe(0);
     expect(JSON.parse(dryRun.stdout)).toEqual(expect.objectContaining({ persisted: false }));
@@ -635,6 +705,7 @@ describe("flower CLI", () => {
 
     const target = path.join(temporaryDirectory(), "package-missing-cache");
     expect(run("init", target, "--name", "Package Missing Cache", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
     const planned = JSON.parse(run("update", "--plan", "--release-package", release, "--project", target, "--json").stdout) as {
       plan: { planId: string };
       cachedPackagePath: string;
@@ -649,6 +720,7 @@ describe("flower CLI", () => {
     const target = path.join(temporaryDirectory(), "package-corrupt-cache");
     const release = releasePackageFixture();
     expect(run("init", target, "--name", "Package Corrupt Cache", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
     const planned = JSON.parse(run("update", "--plan", "--release-package", release, "--project", target, "--json").stdout) as {
       plan: { planId: string };
       cachedPackagePath: string;

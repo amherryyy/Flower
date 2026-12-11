@@ -94,6 +94,20 @@ function report(writes: string[] = [], externalEffects: string[] = []): Workflow
   return async () => ({ writes, externalEffects });
 }
 
+function approvalFor(plan: ReturnType<typeof createWorkflowPlan>) {
+  return {
+    provider: "github" as const,
+    repository: "example/Flower",
+    issueNumber: 7,
+    commentId: 9,
+    approverLogin: "example-owner",
+    approverId: 42,
+    planId: plan.planId,
+    planDigest: plan.digest,
+    stepId: "approve"
+  };
+}
+
 describe("F5 typed workflow engine", () => {
   it("validates workflow semantics and rejects adapter-unsafe definitions", async () => {
     const schema = await workflowSchema();
@@ -167,7 +181,8 @@ describe("F5 typed workflow engine", () => {
     expect(calls).toEqual(["preflight"]);
 
     const completed = await executeWorkflow(plan, workflow, inputs, handlers, store, {
-      approvals: ["approve"],
+      approvalEvidence: [approvalFor(plan)],
+      verifyApproval: async (evidence) => evidence.commentId === 9,
       ownership
     });
     expect(completed.status).toBe("completed");
@@ -198,7 +213,10 @@ describe("F5 typed workflow engine", () => {
     ]);
 
     await expect(
-      executeWorkflow(plan, workflow, inputs, handlers, store, { approvals: ["approve"] })
+      executeWorkflow(plan, workflow, inputs, handlers, store, {
+        approvalEvidence: [approvalFor(plan)],
+        verifyApproval: async () => true
+      })
     ).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.ownershipUnavailable" });
     expect(store.journal).toMatchObject({
       status: "failed",
@@ -207,7 +225,8 @@ describe("F5 typed workflow engine", () => {
     });
 
     const resumed = await executeWorkflow(plan, workflow, inputs, handlers, store, {
-      approvals: ["approve"],
+      approvalEvidence: [approvalFor(plan)],
+      verifyApproval: async () => true,
       ownership
     });
     expect(resumed.status).toBe("completed");
@@ -231,7 +250,44 @@ describe("F5 typed workflow engine", () => {
       inputs,
       handlers,
       new MemoryJournalStore(),
-      { approvals: ["approve"], ownership }
+      { approvalEvidence: [approvalFor(plan)], verifyApproval: async () => true, ownership }
     )).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.writeDenied" });
+  });
+
+  it("does not accept missing approval evidence or trust journaled approval without revalidation", async () => {
+    const schema = await workflowSchema();
+    const workflow = featureWorkflow();
+    const plan = createWorkflowPlan(schema, workflow, inputs, actionIds);
+    const store = new MemoryJournalStore();
+    const handlers = new Map<string, WorkflowActionHandler>([
+      ["project.validate", report()],
+      ["agent.delegate", report(["src/feature.ts"], ["agent.invoke"])],
+      ["checks.run", report([], ["process.execute"])]
+    ]);
+    const waiting = await executeWorkflow(plan, workflow, inputs, handlers, store);
+    expect(waiting.status).toBe("awaiting-approval");
+
+    const invalidApproval = await executeWorkflow(plan, workflow, inputs, handlers, store, {
+      approvalEvidence: [approvalFor(plan)],
+      verifyApproval: async () => false
+    });
+    expect(invalidApproval.status).toBe("awaiting-approval");
+
+    await expect(executeWorkflow(plan, workflow, inputs, handlers, store, {
+      approvalEvidence: [approvalFor(plan)],
+      verifyApproval: async () => true,
+      ownership
+    })).resolves.toMatchObject({ status: "completed" });
+
+    await expect(executeWorkflow(plan, workflow, inputs, handlers, store, {
+      verifyApproval: async () => false,
+      ownership
+    })).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.approvalUnverified" });
+
+    store.journal!.approvals = [];
+    await expect(executeWorkflow(plan, workflow, inputs, handlers, store, {
+      verifyApproval: async () => true,
+      ownership
+    })).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.approvalUnverified" });
   });
 });

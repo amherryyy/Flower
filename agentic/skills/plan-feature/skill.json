@@ -30,9 +30,9 @@
   "provenance": {
     "kind": "first-party",
     "source": "flower-framework",
-    "revision": "bundled:0.1.0",
+    "revision": "bundled:0.2.0-preview.0",
     "author": "Flower maintainers",
-    "license": "UNLICENSED"
+    "license": "Apache-2.0"
   },
   "files": [
     {

@@ -91,10 +91,25 @@ describe("local workflow journal store", () => {
       inputs,
       handlers,
       new LocalWorkflowJournalStore(root),
-      { approvals: ["approve"], ownership }
+      {
+        approvalEvidence: [{
+          provider: "github",
+          repository: "example/Flower",
+          issueNumber: 7,
+          commentId: 9,
+          approverLogin: "example-owner",
+          approverId: 42,
+          planId: plan.planId,
+          planDigest: plan.digest,
+          stepId: "approve"
+        }],
+        verifyApproval: async () => true,
+        ownership
+      }
     );
     expect(completed.status).toBe("completed");
     expect(completed.revision).toBeGreaterThan(waiting.revision);
+    expect(completed.approvals).toHaveLength(1);
     expect(calls).toEqual(["preflight", "implement"]);
   });
 
