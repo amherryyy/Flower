@@ -68,7 +68,7 @@
     {
       "source": "tests/packages.lock.json",
       "target": "tests/packages.lock.json",
-      "digest": "sha256:d99ff45eb9126e3b398a260cc70105550715e85ef0fa2e44b4022e4740eba537"
+      "digest": "sha256:c734f509652b603c8bacce21f02fe3def4bb657ac6ef74df92d459fade413515"
     },
     {
       "source": "tests/FlowerAppTests.cs",
