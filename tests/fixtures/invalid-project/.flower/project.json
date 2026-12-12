@@ -10,8 +10,7 @@
     "channel": "nightly"
   },
   "stack": {
-    "language": "typescript",
-    "runtime": "node"
+    "language": "typescript"
   },
   "unexpected": true
 }

@@ -570,6 +570,29 @@ async function doctorDotnetRuntime(projectRoot: string, dotnetAvailable: boolean
   }
 }
 
+async function doctorGodotRuntime(projectRoot: string): Promise<DoctorCheck> {
+  const executable = process.env.GODOT_BIN ?? (process.platform === "win32" ? "godot.exe" : "godot");
+  try {
+    const result = await spawnCommand({ executable, args: ["--version"], cwd: projectRoot });
+    const actual = parseNumericVersion(result.stdout.trim());
+    if (result.exitCode !== 0 || !actual) {
+      return { id: "runtime.godot", status: "fail", message: "Godot is unavailable or returned an unrecognized version." };
+    }
+    if (actual[0] < 4) {
+      return { id: "runtime.godot", status: "fail", message: `Godot ${actual.join(".")} is older than the supported Godot 4 baseline.` };
+    }
+    return { id: "runtime.godot", status: "pass", message: `Godot ${result.stdout.trim()} meets the Godot 4 baseline.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const restricted = code === "EPERM" || code === "EACCES";
+    return {
+      id: "runtime.godot",
+      status: restricted ? "warn" : "fail",
+      message: `Godot toolchain check could not start${code ? ` (${code})` : ""}; install Godot 4 and make it available on PATH or set GODOT_BIN.`
+    };
+  }
+}
+
 async function doctorPythonRuntime(projectRoot: string, packageManagerAvailable: boolean): Promise<DoctorCheck> {
   if (!packageManagerAvailable) {
     return {
@@ -723,15 +746,20 @@ async function doctorTarget(targetInput: string): Promise<{
   if (validation.valid && projectReadable) {
     const project = await loadJson(projectPath) as ProjectManifest;
     const projectRoot = path.dirname(controlDirectory);
-    const packageManagerCheck = await doctorPackageManager(project.stack.packageManager, projectRoot);
-    checks.push(packageManagerCheck);
-    if (project.stack.language.toLowerCase() === "python" && project.stack.packageManager === "uv") {
+    if (project.stack.runtime.toLowerCase() === "godot") {
+      checks.push(await doctorGodotRuntime(projectRoot));
+    }
+    const packageManagerCheck = project.stack.packageManager
+      ? await doctorPackageManager(project.stack.packageManager, projectRoot)
+      : undefined;
+    if (packageManagerCheck) checks.push(packageManagerCheck);
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "python" && project.stack.packageManager === "uv") {
       checks.push(await doctorPythonRuntime(projectRoot, packageManagerCheck.status === "pass"));
     }
-    if (project.stack.language.toLowerCase() === "rust" && project.stack.packageManager === "cargo") {
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "rust" && project.stack.packageManager === "cargo") {
       checks.push(await doctorRustRuntime(projectRoot, packageManagerCheck.status === "pass"));
     }
-    if (project.stack.language.toLowerCase() === "csharp" && project.stack.packageManager === "dotnet") {
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "csharp" && project.stack.packageManager === "dotnet") {
       checks.push(await doctorDotnetRuntime(projectRoot, packageManagerCheck.status === "pass"));
     }
   }
@@ -875,7 +903,7 @@ function printAdoptionPlan(plan: AdoptionPlan, json: boolean): void {
   }
   process.stdout.write(`Adoption plan ${plan.planId} is ${plan.state}.\n`);
   process.stdout.write(`Project: ${plan.project.name} (${plan.project.id}) at ${plan.projectRoot}\n`);
-  process.stdout.write(`Package manager: ${plan.packageManager}\n`);
+  process.stdout.write(`Package manager: ${plan.packageManager ?? "none detected"}\n`);
   process.stdout.write(`Existing project-owned files: ${plan.classifications.length}\n`);
   process.stdout.write(`Modules requested: ${plan.modules.length ? plan.modules.join(", ") : "none"}\n`);
   process.stdout.write(`Adapters requested: ${plan.adapters.length ? plan.adapters.join(", ") : "none"}\n`);

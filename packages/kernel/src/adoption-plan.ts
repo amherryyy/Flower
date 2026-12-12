@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { agentAdapterBundleDigest } from "./agent-adapter-materialization.js";
@@ -16,9 +18,9 @@ import type {
 } from "./types.js";
 
 const MAX_FILES = 10_000;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
-const EXCLUDED_LOCAL_ROOTS = [".git", ".next", "coverage", "dist", "node_modules"];
+const MAX_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
+const EXCLUDED_LOCAL_ROOTS = [".git", ".godot", ".next", "coverage", "dist", "node_modules"];
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MODULE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ADAPTERS = new Set(["codex", "claude", "github-actions"]);
@@ -34,6 +36,19 @@ export class AdoptionPlanError extends Error {
     this.name = "AdoptionPlanError";
     this.code = code;
   }
+}
+
+async function digestFile(filePath: string): Promise<{ digest: string; bytes: number }> {
+  const hash = createHash("sha256");
+  let bytes = 0;
+  for await (const chunk of createReadStream(filePath)) {
+    bytes += chunk.length;
+    if (bytes > MAX_FILE_BYTES) {
+      throw new AdoptionPlanError("Project file grew beyond the 256 MiB inspection limit", "adopt.fileTooLarge");
+    }
+    hash.update(chunk);
+  }
+  return { digest: `sha256:${hash.digest("hex")}`, bytes };
 }
 
 function canonicalInspection(inspection: AdoptionInspectionResult): object {
@@ -244,12 +259,18 @@ export async function classifyAdoptionProject(root: string): Promise<{
       if (details.isDirectory()) {
         await visit(child);
       } else if (details.isFile()) {
-        const contents = await readFile(path.join(root, ...child.split("/")));
-        if (contents.byteLength > MAX_FILE_BYTES) throw new AdoptionPlanError(`Project file exceeds 5 MiB inspection limit: ${child}`, "adopt.fileTooLarge");
-        totalBytes += contents.byteLength;
-        if (totalBytes > MAX_TOTAL_BYTES) throw new AdoptionPlanError("Project files exceed the 64 MiB planning limit", "adopt.projectTooLarge");
+        if (details.size > MAX_FILE_BYTES) throw new AdoptionPlanError(`Project file exceeds 256 MiB inspection limit: ${child}`, "adopt.fileTooLarge");
         if (classifications.length >= MAX_FILES) throw new AdoptionPlanError("Project contains more than 10000 inspectable files", "adopt.tooManyFiles");
-        classifications.push({ path: child, owner: "project", policy: "never-overwrite", digest: sha256(contents), bytes: contents.byteLength });
+        const { digest, bytes } = await digestFile(path.join(root, ...child.split("/")));
+        totalBytes += bytes;
+        if (totalBytes > MAX_TOTAL_BYTES) throw new AdoptionPlanError("Project files exceed the 1 GiB planning limit", "adopt.projectTooLarge");
+        classifications.push({
+          path: child,
+          owner: "project",
+          policy: "never-overwrite",
+          digest,
+          bytes
+        });
       }
     }
   }
@@ -273,13 +294,14 @@ export async function createAdoptionPlan(
     throw new AdoptionPlanError("Adoption project identity is invalid", "adopt.invalidProjectIdentity");
   }
   if (!isValidSemVer(options.flowerVersion)) throw new AdoptionPlanError("Flower version is invalid", "adopt.invalidFlowerVersion");
-  if (inspection.packageManager.state !== "detected" || !inspection.packageManager.selected) {
-    throw new AdoptionPlanError("A detected package manager is required", "adopt.packageManagerMissing");
-  }
-  if (inspection.packageManager.selected !== "npm") {
+  const packageManager = inspection.packageManager.selected;
+  if (packageManager && packageManager !== "npm") {
     throw new AdoptionPlanError(`Package manager '${inspection.packageManager.selected}' is not yet supported for adoption`, "adopt.packageManagerUnsupported");
   }
   const modules = [...new Set(options.modules ?? [])].sort();
+  if (modules.length > 0 && packageManager !== "npm") {
+    throw new AdoptionPlanError("Adding modules during adoption requires npm", "adopt.packageManagerMissing");
+  }
   if (modules.some((id) => !MODULE.test(id))) throw new AdoptionPlanError("Module ids must be lowercase kebab-case", "adopt.invalidModule");
   const adapters = [...new Set(options.adapters ?? [])].sort() as AdoptionPlan["adapters"];
   if (adapters.some((id) => !ADAPTERS.has(id))) {
@@ -290,7 +312,7 @@ export async function createAdoptionPlan(
     runtime: inspection.stack.runtimes[0] ?? "unknown",
     ...(inspection.stack.web[0] ? { web: inspection.stack.web[0] } : {}),
     ...(inspection.stack.databases[0] ? { database: inspection.stack.databases[0] } : {}),
-    packageManager: inspection.packageManager.selected
+    ...(packageManager ? { packageManager } : {})
   };
   const root = path.resolve(inspection.projectRoot);
   const classified = await classifyAdoptionProject(root);
@@ -322,7 +344,7 @@ export async function createAdoptionPlan(
     projectRoot: root,
     project: { id: options.projectId, name: options.projectName },
     flowerVersion: options.flowerVersion,
-    packageManager: inspection.packageManager.selected,
+    ...(packageManager ? { packageManager } : {}),
     stack,
     modules,
     adapters,

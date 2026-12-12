@@ -90,7 +90,7 @@ export interface AdoptionStack {
   runtime: string;
   web?: string;
   database?: string;
-  packageManager: AdoptionPackageManager;
+  packageManager?: AdoptionPackageManager;
 }
 
 export interface AdoptionPathClassification {
@@ -116,7 +116,7 @@ export interface AdoptionPlan {
   projectRoot: string;
   project: { id: string; name: string };
   flowerVersion: string;
-  packageManager: AdoptionPackageManager;
+  packageManager?: AdoptionPackageManager;
   stack: AdoptionStack;
   modules: string[];
   adapters: ("codex" | "claude" | "github-actions")[];
@@ -236,7 +236,7 @@ export interface ProjectManifest {
     runtime: string;
     web?: string;
     database?: string;
-    packageManager: string;
+    packageManager?: string;
   };
   modules?: Record<string, string>;
   capabilities?: Record<string, boolean>;

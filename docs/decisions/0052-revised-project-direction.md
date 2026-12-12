@@ -46,7 +46,7 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 - RAG, hooks, additional adapters, external integrations, and autonomous deployment remain demand-driven. They do not justify a custom model router, agent runtime, multi-agent platform, graphical workspace, or commercial infrastructure.
 - Existing project ownership, approval, security, immutable input, transaction, rollback, and recovery guarantees continue to apply.
 
-## M2/M3 initial delivery — 2026-12-12
+## Historical M2/M3 initial delivery — pre-closeout snapshot, 2026-12-12
 
 - The first practical M2/M3 slice adds four integrity-checked, read-only reusable skill packages for implementation, bug fixing, verification, and source-grounded project knowledge. Two native Codex agents provide bounded code review and test diagnosis while inheriting the caller's native permissions. Project notes point agents to canonical ADRs, `rg`/`git grep`, and line-level source citations; no separate retrieval infrastructure is justified yet.
 - Generated Codex guidance now treats routine edits according to native Codex permissions and reserves Flower's explicit workflow approval for declared consequential effects and Flower-managed transactions. This does not remove any explicit approval step in a verified Flower workflow.
@@ -55,9 +55,7 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 - The installed stable Rust and .NET SDK were not initially on the current shell's PATH. With a process-only PATH update, packed Rust formatting, checks, Clippy, and build pass, while tests and runtime are blocked by Windows Application Control. .NET formatting, restore, and build pass; xUnit adapter 4.0.2 fails discovery with a missing `Microsoft.Bcl.AsyncInterfaces` assembly, and a disposable test with adapter 3.1.5 reaches the test-host before Windows Application Control blocks its generated test assembly. No language test or runtime pass is claimed for those local checks.
 - M1 is closed based on the passing hosted evidence above. JEV remains unrelated and excluded. The verification checkpoint is public only on `codex/m1-verification`; no main push, merge, or package publication occurred.
 
-## Review triggers
-
-## M2–M5 progress — 2026-12-12
+## Historical M2–M5 progress — before real-project evaluation, 2026-12-12
 
 - Added `flower skills sync` for four existing first-party Codex workflows. The CLI verifies bundled manifests and bytes, enforces generated ownership, records state, and preserves user edits. It uses native Codex skill files rather than a new runtime or skill service.
 - Added Godot/GDScript recognition to the existing read-only adoption inspection. Existing reconnaissance indicates PPTy can use the Node.js path and Mito can use the Godot path; those projects were not modified. Real adoption should begin with a user-approved read-only inspection of the current worktrees, then a separate reviewed plan for any writes.
@@ -65,8 +63,17 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 - Added the missing GitHub Actions `build` check mapping (`npm run build`) and regression coverage; refreshed the generated root and fixture adapters. Root and fixture CLI validation now pass. The skill, adapter, and Godot adoption regression set passes 16 tests across 3 files; packed-CLI initialization, skill installation, idempotent sync, and validation passed on a disposable Python project.
 - The local full suite remains restricted by Windows policy (206/249 passed locally), but the hosted matrix passed all 249 tests on each OS and completed packed smoke. The native Codex skill integration and Godot read-only adoption detector are verified. No vector RAG service is warranted; source search and citations remain the practical retrieval path.
 - Governance review confirms the canonical agent guidance already uses native Codex permissions for routine work and limits Flower approvals to workflow-declared consequential operations and Flower-managed transactions. Keep that lightweight boundary; do not add custom approval infrastructure. Existing declared `approval.require` steps and transactional protections remain intact.
-- No Flower or external project changes were made to PPTy or Mito. Read-only reconnaissance supports Node.js inspection for PPTy and Godot/GDScript inspection for Mito. Actual adoption requires inspecting each current worktree before a separately scoped write plan.
+- At that checkpoint, no Flower or external project changes had been made to PPTy or Mito. The real-project evaluation below supersedes its adoption-readiness status.
+
+## M5/M6 real-project evaluation — 2026-12-12
+
+- Using the verified `05fe154b14ecf504be0d78f097ba7f011308ef3e` baseline against Mito exposed two reusable adoption gaps: Godot projects have no package manager to detect, and normal game assets exceeded the 64 MiB plan snapshot cap. Adoption now permits package-manager-free projects, records the detected Godot runtime, keeps module composition restricted to npm, excludes only the generated `.godot/` cache, and uses streamed file hashing within bounded 256 MiB-per-file and 1 GiB-project limits.
+- A disposable Godot project exercised Flower end to end: `adopt` created only Flower metadata, `skills sync` installed the four verified skills, repeat sync returned `unchanged`, and `validate` passed. `doctor` attempted the Godot version probe and reported Windows `EPERM` as a warning; no Godot runtime verification is claimed.
+- Mito read-only inspection detected GDScript, GitHub Actions, and existing project instructions. Its 50 modified tracked files and 16 untracked entries were preserved. The real adoption dry run now reaches an unreadable top-level `mito-probe-*` directory and stops with `EPERM`; that path was not skipped or bypassed, and no Mito files were changed. The local Godot executable is also unavailable to the process probe.
+- No PPTy repository checkout was found. The available PPTy handoff marks itself source-limited and explicitly blocks repository edits until the missing approved decisions and complete roadmap are restored. No PPTy files were changed.
+- Focused adoption, application, inspection, and manifest tests pass (20 tests); typecheck, Flower validation, and the offline security baseline pass. The full local suite is 209/252: 43 CLI-subprocess tests cannot start in this Windows environment; the earlier hosted M1 matrix remains valid for its checkpoint but does not verify this new M6 change. Live vulnerability database coverage remains unavailable in the local security command.
+- Practical benefit measured in this slice: a package-manager-free Godot starter now completes adoption, installs the skills idempotently, validates its Flower metadata, and receives a truthful toolchain-blocked warning. Actual Mito adoption and PPTy adoption remain pending the specific project blockers above.
 
 ## Review triggers
 
-Review this decision when M0 closes, after M1 language conformance evidence, or when a real project demonstrates that a deferred capability is needed.
+Review this direction after Mito or PPTy adoption becomes possible, or when repeated project use demonstrates a capability gap beyond the current native skills, diagnostics, and digest-protected adoption flow.

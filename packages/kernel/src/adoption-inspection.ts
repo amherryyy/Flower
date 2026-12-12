@@ -283,7 +283,7 @@ export async function inspectAdoptionProject(
   const hasGodot = await present(root, "project.godot", diagnostics, "file");
   const hasGdScript = hasGodot && (await present(root, "main.gd", diagnostics, "file") || (await readdir(root, { withFileTypes: true })).some((entry) => entry.isFile() && entry.name.endsWith(".gd")));
   const languages = hasGdScript ? ["gdscript"] : hasTsConfig ? ["typescript"] : packageDocument || hasJsConfig ? ["javascript"] : [];
-  const runtimes = packageDocument ? ["node"] : [];
+  const runtimes = hasGdScript ? ["godot"] : packageDocument ? ["node"] : [];
 
   const web = new Set<string>();
   const webEvidence = [

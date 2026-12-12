@@ -41,7 +41,7 @@
     "stack": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["language", "runtime", "packageManager"],
+      "required": ["language", "runtime"],
       "properties": {
         "language": { "type": "string", "minLength": 1 },
         "runtime": { "type": "string", "minLength": 1 },
