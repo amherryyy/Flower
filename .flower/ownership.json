@@ -91,5 +91,20 @@
       "owner": "project",
       "policy": "never-overwrite"
     }
+    {
+      "pattern": ".flower/ownership.json",
+      "owner": "project",
+      "policy": "never-overwrite"
+    },
+    {
+      "pattern": "scripts/**",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": ".codex/agents/**",
+      "owner": "project",
+      "policy": "never-overwrite"
+    }   
   ]
 }
