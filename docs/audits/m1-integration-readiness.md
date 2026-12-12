@@ -2,7 +2,7 @@
 
 ## Status
 
-**M1 remains open pending cross-platform CI.** Python's packed-CLI baseline passed in the earlier Windows verification. Rust and C# templates and diagnostics are implemented. This workstation's Windows security policy prevents some child processes and generated executables from running; the policy was not changed or bypassed. Linux and macOS evidence is still required.
+**M1 is closed on the verified starter-project scope.** GitHub Actions run `48939351595` passed on Windows, Ubuntu, and macOS, including the full 249-test TypeScript suite and packed Python, Rust, and C# smoke. PostgreSQL certification also passed. This workstation's Windows Application Control policy remains unchanged; the hosted Windows result provides the runtime evidence unavailable locally.
 
 ## Implemented
 
@@ -46,21 +46,22 @@ Before the lockfile update, a live registry audit found five vulnerable package 
 
 ## Git state and next action
 
-The Python checkpoint remains `39017f98123e14003ad05f18b8cb57e1350a0d01`. The scoped M1 changes are on local branch `codex/m1-verification`; no M1 commit or push has been made yet. The unrelated JEV skill remains present and excluded. The workstation's Windows Application Control policy was preserved.
+The Python checkpoint remains `39017f98123e14003ad05f18b8cb57e1350a0d01`. At the time of this earlier audit, M1 had not yet been checkpointed. The later M1 checkpoint and hosted evidence are recorded below. The unrelated JEV skill remains present and excluded. The workstation's Windows Application Control policy was preserved.
 
-M1 remains open pending a new full CI matrix run on the repaired branch. Review the TypeScript suite, packed Python/Rust/C# initialization, dependency, test, build, and runtime checks on Windows, Ubuntu, and macOS, plus the live npm audit and PostgreSQL job. The earlier failed run does not certify any packed runtime checks. Do not disable or bypass workstation Application Control.
+The earlier failure history and local execution limitations remain recorded below; hosted run `48939351595` is the final M1 evidence and supersedes the prior pending status.
 
 ## M1–M5 vertical slice — 2026-12-12
 
-- The authenticated approval for replacement plan `workflow-392c72cfb59b` was revalidated on issue #36, comment `7645845334`, by `amherryyy` (GitHub account ID `152149285`). Its digest is `sha256:392c72cfb59b59d3ee8e2358ad7ebfba038048f904c9b65e156ca6736dc367ec`, step `approve`. The 56-path plan includes its exact inputs and the seven necessary adapter files; it is now the active execution baseline.
+- The authenticated approval for replacement plan `workflow-392c72cfb59b` was revalidated on issue #36, comment `7645845334`, by `amherryyy` (GitHub account ID `152149285`). Its digest is `sha256:392c72cfb59b59d3ee8e2358ad7ebfba038048f904c9b65e156ca6736dc367ec`, step `approve`. The 56-path plan completed and its journal records all seven steps.
 - Added minimal verified Codex skill synchronization. Four packaged skills are generated from the existing first-party skill sources, installed under ownership-protected `.agents/skills/`, and tracked by `.flower/generated/agent-skills.json`. Edited or untracked files are preserved; installation verifies package and file digests and uses atomic updates with rollback.
 - Packed CLI integration was exercised on a disposable Python template project: initialization passed; first `skills sync` installed all four skills and recorded state; the second returned `unchanged`; Flower validation passed. The focused skill materialization and adoption inspection set passed 9 tests. `npm.cmd run typecheck`, `npm.cmd run build`, and live `npm.cmd audit --audit-level=high` passed; the audit reported zero vulnerabilities.
 - Adoption inspection now recognizes Godot/GDScript evidence without invoking an engine. This prepares Flower's read-only adoption path for Godot projects; it does not modify them. Prior read-only reconnaissance found PPTy's Node.js structure and Mito's Godot/GDScript structure. No changes were made to either external project; PPTy is not checked out locally, and Mito has unrelated uncommitted work.
 - Added `build` to the existing GitHub Actions check map as `npm run build` and a regression assertion. Regenerated root and fixture adapters; `flower validate .` and fixture validation now pass. Focused adapter, skill materialization, and Godot adoption tests pass: 16 tests across 3 files.
 - `npm.cmd run build` and `npm.cmd run typecheck` pass; `npm.cmd audit --audit-level=high` reports zero vulnerabilities. The full local serialized suite reported 206/249 passed, with 43 CLI process failures caused by Windows `spawn EPERM`. Packed package smoke was blocked before nested npm startup by the same workstation restriction. Windows Application Control remains unchanged.
-- The Flower security check passed its offline baseline scan (489 text files, 5 manifests, 79 locked packages, 2 CI workflows); it does not provide a live vulnerability database. Current full packed runtime and three-OS CI evidence is still pending.
+- The Flower security check passed its offline baseline scan (491 text files, 5 manifests, 79 locked packages, 2 CI workflows); it does not provide a live vulnerability database.
 - Canonical guidance already delegates routine edits and commands to native agent permissions and reserves Flower workflows for managed transactions and consequential effects. The remaining approval gate applies when an explicit workflow declares it; retire or simplify no further controls in this slice.
-- The next step is the scoped checkpoint to `codex/m1-verification`, followed by review of actual Windows, Ubuntu, macOS, packed language smoke, and PostgreSQL results. No main push, merge, or package publication is authorized.
+- Checkpoint `f0fc304c96d710eae392244daa679608d5ba9adf` was pushed only to `codex/m1-verification`. Run `48939351595` passed on all three operating systems. Packed smoke applied a module and transactional update, then initialized, verified, tested, built, and ran all three language templates; it requires a nonzero passing .NET test count and exact Rust/.NET runtime output. PostgreSQL certification passed. Ubuntu `npm audit --audit-level=high` found zero vulnerabilities; that audit step is skipped on Windows and macOS. No main push, merge, or package publication occurred.
+- M1 is closed for the TypeScript/Python/Rust/C# starter scope. This is integration evidence, not comprehensive certification of every project configuration. The broader vulnerability audit remains incomplete.
 
 ## Consolidated M1–M3 assignment verification — 2026-12-12
 
