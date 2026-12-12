@@ -1,4 +1,5 @@
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -207,9 +208,27 @@ try {
     }, languageFailures);
     if (template === "rust-cli") attempt("rust-cli formatting", () => run("cargo", ["fmt", "--all", "--", "--check"], projectRoot), languageFailures);
     if (template === "dotnet-console") attempt("dotnet-console test execution count", () => {
-      const testOutput = run("dotnet", ["test", "Flower.sln", "--configuration", "Release", "--no-build", "--no-restore", "--verbosity", "normal"], projectRoot);
-      if (!/Passed!\s+-\s+Failed:\s+0,\s+Passed:\s+[1-9]\d*,\s+Skipped:\s+0,\s+Total:\s+[1-9]\d*/.test(testOutput)) {
-        throw new Error("The test command did not report any successfully executed tests.");
+      const resultsDirectory = path.join(projectRoot, "TestResults");
+      const resultFile = path.join(resultsDirectory, "FlowerApp.Tests.trx");
+      rmSync(resultsDirectory, { recursive: true, force: true });
+      run("dotnet", [
+        "test", "Flower.sln", "--configuration", "Release", "--no-restore",
+        "--results-directory", resultsDirectory,
+        "--logger", "trx;LogFileName=FlowerApp.Tests.trx"
+      ], projectRoot);
+      const trx = readFileSync(resultFile, "utf8");
+      const countersTag = trx.match(/<Counters\b[^>]*\/?\s*>/i)?.[0];
+      if (!countersTag) throw new Error(`TRX result has no test counters: ${resultFile}`);
+      const counters = Object.fromEntries(
+        [...countersTag.matchAll(/\b([A-Za-z][A-Za-z0-9]*)="([^"]*)"/g)].map(([, name, value]) => [name.toLowerCase(), Number(value)])
+      );
+      if (
+        !Number.isInteger(counters.total) || counters.total < 1 ||
+        !Number.isInteger(counters.executed) || counters.executed < 1 ||
+        !Number.isInteger(counters.passed) || counters.passed < 1 ||
+        counters.failed !== 0 || counters.error !== 0
+      ) {
+        throw new Error(`TRX result did not confirm a passing test run: ${countersTag}`);
       }
     }, languageFailures);
     if (template === "dotnet-console") attempt("dotnet-console formatting", () => run("dotnet", ["format", "Flower.sln", "--verify-no-changes", "--no-restore"], projectRoot), languageFailures);

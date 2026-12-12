@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/project-knowledge",
+  "version": "1.0.0",
+  "purpose": "Retrieve source-grounded project facts with traceable provenance.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex",
+    "claude"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 2515,
+      "digest": "sha256:cb2c7f5ac59e0debb88d11359fd124722808d8250e663619e9c0322129b8cea0"
+    }
+  ]
+}

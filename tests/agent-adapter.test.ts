@@ -102,7 +102,8 @@ describe("F5 agent adapter generation", () => {
       expect(artifact.inputDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
       expect(artifact.outputDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
       expect(artifact.content).toContain(`"inputDigest":"${artifact.inputDigest}"`);
-      expect(artifact.content).toContain("Never bypass an `approval.require` step");
+      expect(artifact.content).toContain("routine repository edits follow the active native agent permission boundary");
+      expect(artifact.content).toContain("Never bypass a declared `approval.require` step");
       expect(artifact.content).toContain("docs/agent-notes.md");
       expect(artifact.content).toContain("Ownership: `project`");
       expect(artifact.missingCapabilities).toEqual([]);

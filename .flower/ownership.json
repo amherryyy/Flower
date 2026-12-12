@@ -90,7 +90,7 @@
       "pattern": ".github/**",
       "owner": "project",
       "policy": "never-overwrite"
-    }
+    },
     {
       "pattern": ".flower/ownership.json",
       "owner": "project",
@@ -105,6 +105,6 @@
       "pattern": ".codex/agents/**",
       "owner": "project",
       "policy": "never-overwrite"
-    }   
+    }
   ]
 }

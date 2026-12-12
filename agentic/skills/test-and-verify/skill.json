@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/test-and-verify",
+  "version": "1.0.0",
+  "purpose": "Run proportionate checks and report what they actually prove.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex",
+    "claude"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 1886,
+      "digest": "sha256:daeae7d279d65c49c2b7fcdedeb3777e3d50bcd59308546a2a5e2b91483d41a9"
+    }
+  ]
+}

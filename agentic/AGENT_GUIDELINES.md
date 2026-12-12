@@ -22,17 +22,17 @@ Before modifying code:
 4. Follow existing architecture and conventions.
 5. Determine whether a reusable Flower skill applies.
 
+Use the active coding agent's native sandbox and approval controls for routine repository edits and commands. Do not require a Flower workflow plan for every ordinary code change. Use Flower workflows for Flower-managed transactional operations and consequential effects; when a workflow declares an approval step, follow it and verify its trusted evidence. Repository ownership and generated-file rules still apply.
+
 Do not guess repository behavior when it can be verified from the codebase.
 
 Prefer minimal, focused changes over unrelated refactoring.
 
 ## Agent Strategy
 
-Use one primary coding agent by default.
+Use one primary coding agent by default. Skills capture repeatable procedures; focused Codex agents handle bounded review or test diagnosis when independent analysis adds value. Use a reviewer when risk or uncertainty justifies the extra model work.
 
-Prefer reusable skills over spawning additional agents.
-
-Use an independent reviewer only when the task risk or complexity justifies the additional reasoning cost.
+Custom Codex agents inherit the parent session's sandbox, approval policy, and tools. Their instructions do not create a separate permission boundary.
 
 Examples include:
 
@@ -86,7 +86,7 @@ All Flower skills must follow:
 
 Use a skill when its purpose matches the current engineering task.
 
-Do not create a new skill unless the workflow is reusable and repeated enough to justify one.
+The small first-party set covers project understanding, feature planning and implementation, bug fixing, test verification, and project knowledge retrieval. Add another skill only when repeated work demonstrates a missing reusable procedure.
 
 ## Project Understanding
 

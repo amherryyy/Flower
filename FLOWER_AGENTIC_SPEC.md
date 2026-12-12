@@ -93,13 +93,14 @@ The initial set is limited to:
 2. `plan-feature`;
 3. `implement-feature`;
 4. `fix-bug`;
-5. `review-change`.
+5. `test-and-verify`;
+6. `project-knowledge`.
 
-No additional skill should be added until real usage demonstrates a missing reusable procedure.
+Change review and test diagnosis are also available as native Codex subagents. Keep the set small and add another skill only when repeated work shows a missing reusable procedure.
 
 ### 5.3 Workflows and tools
 
-Agents use registered Flower actions and environment tools only within active authorization. Flower-managed mutation still requires deterministic planning, ownership enforcement, approval, stale-state rejection, journaling, rollback where supported, and verification.
+Routine repository edits use the native coding agent's sandbox and approval controls, bounded by the user's task and repository ownership rules. Flower does not require a second workflow approval for every ordinary code change. Flower-managed transactional operations and consequential external effects continue to use deterministic plans, ownership enforcement, required approvals, stale-state rejection, journaling, rollback where supported, and verification. When a Flower workflow declares an approval step, the agent must follow it and validate approval evidence through its trusted source.
 
 ```text
 AI reasons. Tools execute. Tests verify.
@@ -244,13 +245,13 @@ Implemented now:
 
 - deterministic Codex, Claude, and GitHub Actions projections from F5;
 - a versioned skill schema and bounded local verification;
-- `flower/understand-project`;
-- `flower/plan-feature`;
+- `understand-project`, `plan-feature`, `implement-feature`, `fix-bug`, `test-and-verify`, and `project-knowledge` skill packages;
+- focused native Codex `code-reviewer` and `test-debugger` agents that inherit parent permissions;
+- source-grounded repository retrieval through existing search tools and project-owned notes;
 - generated Codex instructions for Flower itself.
 
 Deferred:
 
-- `implement-feature`, `fix-bug`, and `review-change`;
 - a dedicated context resolver beyond current deterministic discovery;
 - `flower verify` and adaptive routing;
 - remote catalogs, third-party installation, lifecycle hooks, and Husky;

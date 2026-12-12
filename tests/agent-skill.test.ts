@@ -10,6 +10,12 @@ import {
 const temporaryDirectories: string[] = [];
 const understandProjectRoot = path.resolve("agentic/skills/understand-project");
 const planFeatureRoot = path.resolve("agentic/skills/plan-feature");
+const newSkillRoots = [
+  ["flower/implement-feature", path.resolve("agentic/skills/implement-feature")],
+  ["flower/fix-bug", path.resolve("agentic/skills/fix-bug")],
+  ["flower/test-and-verify", path.resolve("agentic/skills/test-and-verify")],
+  ["flower/project-knowledge", path.resolve("agentic/skills/project-knowledge")]
+] as const;
 
 afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
@@ -55,6 +61,20 @@ describe("bounded agent skill packages", () => {
       approvals: []
     }));
     expect(await readFile(skill.files[0]!.sourcePath, "utf8")).toContain("QUICK, STANDARD, or CRITICAL");
+  });
+
+  it("loads the reusable implementation, debugging, verification, and knowledge skills with bounded capabilities", async () => {
+    for (const [id, root] of newSkillRoots) {
+      const skill = await loadAndVerifyAgentSkill(root, await schema(), "0.2.0-preview.0", "codex");
+      expect(skill.manifest.id).toBe(id);
+      expect(skill.manifest.capabilities).toEqual(expect.objectContaining({
+        writes: [],
+        network: false,
+        externalEffects: [],
+        approvals: []
+      }));
+      expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md"]);
+    }
   });
 
   it("rejects content drift and undeclared files", async () => {

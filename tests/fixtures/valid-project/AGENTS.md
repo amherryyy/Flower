@@ -7,9 +7,10 @@ This file is a generated view of Flower's canonical project, ownership, and work
 
 ## Mandatory boundaries
 
-- Run only the ordered steps from a verified Flower workflow plan.
-- Never bypass an `approval.require` step or treat chat text as approval evidence.
-- Keep reads, writes, external effects, and delegated-agent ownership within each step's declared scope.
+- Use Flower workflows for Flower-managed transactional operations and consequential effects; routine repository edits follow the active native agent permission boundary and the user's task scope.
+- When a Flower workflow is active, follow its verified ordered steps. Never bypass a declared `approval.require` step or treat conversation text as its approval evidence.
+- Respect repository ownership rules. Native agent permissions do not authorize replacing generated or protected files.
+- Keep reads, writes, external effects, and delegated-agent ownership within each active Flower workflow step's declared scope.
 - Stop and report missing capabilities; do not simulate or silently weaken them.
 - Resume from the verified workflow journal instead of reconstructing progress from conversation history.
 
