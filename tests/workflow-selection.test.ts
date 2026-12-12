@@ -36,6 +36,31 @@ describe("adaptive task workflow selection", () => {
     expect(selectTaskWorkflow({ summary: "Publish", externalEffects: ["network.publish"] }).risk).toBe("critical");
   });
 
+  it("keeps digest-managed generated Flower state routine without downgrading sensitive metadata", () => {
+    const generated = selectTaskWorkflow({
+      summary: "Sync Codex skills",
+      files: [".agents/skills/flower-understand-project/SKILL.md", ".flower/generated/agent-skills.json"]
+    });
+    expect(generated.risk).toBe("standard");
+    expect(generated.sensitiveFiles).toEqual([]);
+
+    for (const file of [
+      ".flower/generated/security-report.json",
+      ".flower/generated/auth.json",
+      ".flower/generated/database.json",
+      ".flower/generated/provider-credentials.json",
+      ".flower/generated/agent-permissions.json",
+      ".flower/project.json",
+      ".flower/ownership.json",
+      ".flower/security.json",
+      ".flower/journal/workflows/workflow-1234.json"
+    ]) {
+      const selection = selectTaskWorkflow({ summary: "Update Flower state", files: [file] });
+      expect(selection.risk, file).toBe("critical");
+      expect(selection.sensitiveFiles).toContain(file);
+    }
+  });
+
   it("keeps broad routine changes standard and rejects empty summaries", () => {
     const files = Array.from({ length: 11 }, (_, index) => `src/file-${index}.ts`);
     expect(selectTaskWorkflow({ summary: "Broad refactor", files }).risk).toBe("standard");

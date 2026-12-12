@@ -269,6 +269,22 @@ describe("flower CLI", () => {
     expect(() => readFileSync(path.join(target, ".flower", "project.json"))).toThrow();
   });
 
+  it("accepts digest-bound adoption path exclusions", () => {
+    const target = temporaryDirectory();
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({ name: "existing-app", packageManager: "npm@11" }));
+    writeFileSync(path.join(target, "package-lock.json"), "{}\n");
+    mkdirSync(path.join(target, "output"));
+    writeFileSync(path.join(target, "output", "large-local-result.json"), "preserved\n");
+
+    const result = run("adopt", target, "--dry-run", "--exclude", "output", "--json");
+    expect(result.status).toBe(0);
+    const output = JSON.parse(result.stdout) as { excludedPaths: string[]; classifications: Array<{ path: string }> };
+    expect(output.excludedPaths).toEqual(["output"]);
+    expect(output.classifications.some(({ path: filePath }) => filePath.startsWith("output/"))).toBe(false);
+    expect(readFileSync(path.join(target, "output", "large-local-result.json"), "utf8")).toBe("preserved\n");
+    expect(() => readFileSync(path.join(target, ".flower", "project.json"))).toThrow();
+  });
+
   it("transactionally adopts an existing project and repeats as a no-op", () => {
     const target = temporaryDirectory();
     writeFileSync(path.join(target, "package.json"), `${JSON.stringify({

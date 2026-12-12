@@ -136,19 +136,31 @@ building
 
 Prefer commands defined by the project itself.
 
-### Step 6: Inspect Existing Project Knowledge
+### Step 6: Inspect Existing Project Context
 
-If available, read:
+First determine whether Flower has adopted the repository. When the Flower CLI is available and the project is not adopted, use its read-only inspection to get bounded evidence instead of applying adoption:
 
 ```text
-AGENTS.md
-.flower/project.yml
-.flower/state.md
-.flower/decisions.md
-architecture documentation
+flower adopt . --inspect --json
 ```
 
-Use existing knowledge instead of rediscovering known information.
+For a project launched through npm, the equivalent command is `npm run flower -- adopt . --inspect --json`. If Flower is unavailable, continue with the repository's own instructions and manifests; do not install Flower just to complete discovery.
+
+For an adopted project, inspect the relevant parts of:
+
+```text
+.flower/project.json
+.flower/ownership.json
+.flower/adoption.json
+.flower/journal/local/       # only records relevant to the current task
+AGENTS.md / CLAUDE.md
+.codex/agents/               # only relevant agent profiles
+docs/agent-notes.md
+```
+
+The Flower manifests describe stack and file ownership; `adoption.json` records the preserved starting file inventory. Treat current source, tests, and accepted decisions as authoritative when they conflict with old journal entries or notes. Do not read every journal entry or agent profile by default.
+
+Use the `project-knowledge` skill for a specific repository question that needs source-grounded answers and line citations. This skill establishes the compact architecture context needed to start work; it does not replace detailed retrieval.
 
 ### Step 7: Determine Relevant Conventions
 
@@ -181,6 +193,8 @@ Unknowns
 
 Keep the profile concise enough to be reused as agent context.
 
+Do not write the profile to a new memory file unless the task asks for persistent notes and the repository already has an appropriate project-owned location.
+
 ## Guardrails
 
 Do not:
@@ -191,7 +205,8 @@ Do not:
 - generate implementation code
 - read the entire repository without justification
 - assume undocumented architecture
-- repeat information already stored in Flower state
+- repeat information already stored in the project's existing notes
+- treat Flower adoption inspection as authorization to apply adoption
 - treat guesses as facts
 
 If information cannot be determined from the repository, mark it as unknown.

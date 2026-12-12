@@ -69,6 +69,7 @@ interface AdoptionMetadataSource {
   adapterComposition?: AdoptionPlan["adapterComposition"];
   classifications: AdoptionPathClassification[];
   excludedLocalRoots: string[];
+  excludedPaths?: string[];
   preconditions: AdoptionPlan["preconditions"];
 }
 
@@ -96,6 +97,7 @@ export function createAdoptionMetadataDocuments(source: AdoptionMetadataSource):
     ...(source.adapterComposition ? { adapterComposition: source.adapterComposition } : {}),
     classifications: source.classifications,
     excludedLocalRoots: source.excludedLocalRoots,
+    ...(source.excludedPaths?.length ? { excludedPaths: source.excludedPaths } : {}),
     preconditions: source.preconditions
   };
   const documents: Array<[string, object]> = [
@@ -236,10 +238,46 @@ function adapterComposition(
   };
 }
 
-export async function classifyAdoptionProject(root: string): Promise<{
+export function normalizeAdoptionExcludedPaths(values: readonly string[] = []): string[] {
+  const normalized = values.map((value) => {
+    const input = value.trim();
+    if (!input || input.startsWith("/") || input.startsWith("\\") || /^[a-z]:/i.test(input) || /[*?\[\]]/.test(input)) {
+      throw new AdoptionPlanError(`Invalid adoption exclusion path: ${value}`, "adopt.invalidExclusion");
+    }
+    let relative: string;
+    try {
+      relative = normalizeProjectPath(input);
+    } catch {
+      throw new AdoptionPlanError(`Invalid adoption exclusion path: ${value}`, "adopt.invalidExclusion");
+    }
+    if (!relative || relative === ".") {
+      throw new AdoptionPlanError("Adoption cannot exclude the project root", "adopt.invalidExclusion");
+    }
+    return relative;
+  });
+  const sorted = [...new Set(normalized)].sort(compareText);
+  return sorted.filter((entry, index) => !sorted.slice(0, index).some((parent) => entry.startsWith(`${parent}/`)));
+}
+
+function isExcluded(relative: string, exclusions: readonly string[]): boolean {
+  return exclusions.some((excluded) => relative === excluded || relative.startsWith(`${excluded}/`));
+}
+
+function assertNoExcludedWriteOverlap(exclusions: readonly string[], writes: readonly string[]): void {
+  for (const excluded of exclusions) {
+    for (const write of writes) {
+      if (write === excluded || write.startsWith(`${excluded}/`) || excluded.startsWith(`${write}/`)) {
+        throw new AdoptionPlanError(`Adoption exclusion overlaps a planned write: ${excluded}`, "adopt.exclusionWriteConflict");
+      }
+    }
+  }
+}
+
+export async function classifyAdoptionProject(root: string, requestedExclusions: readonly string[] = []): Promise<{
   classifications: AdoptionPathClassification[];
   conflicts: AdoptionPlanConflict[];
 }> {
+  const exclusions = normalizeAdoptionExcludedPaths(requestedExclusions);
   const classifications: AdoptionPathClassification[] = [];
   const conflicts: AdoptionPlanConflict[] = [];
   let totalBytes = 0;
@@ -249,6 +287,7 @@ export async function classifyAdoptionProject(root: string): Promise<{
     const entries = await readdir(absolute, { withFileTypes: true });
     for (const entry of entries.sort((left, right) => compareText(left.name, right.name))) {
       const child = normalizeProjectPath(relative ? `${relative}/${entry.name}` : entry.name);
+      if (isExcluded(child, exclusions)) continue;
       const top = child.split("/")[0]!;
       const details = await lstat(path.join(root, ...child.split("/")));
       if (details.isSymbolicLink()) {
@@ -315,7 +354,8 @@ export async function createAdoptionPlan(
     ...(packageManager ? { packageManager } : {})
   };
   const root = path.resolve(inspection.projectRoot);
-  const classified = await classifyAdoptionProject(root);
+  const excludedPaths = normalizeAdoptionExcludedPaths(options.excludedPaths);
+  const classified = await classifyAdoptionProject(root, excludedPaths);
   const existingPaths = new Set(classified.classifications.map(({ path: existingPath }) => existingPath.toLowerCase()));
   const conflicts = [...classified.conflicts];
   if (adapters.includes("codex") && inspection.agentInstructions.includes("AGENTS.md")) {
@@ -337,6 +377,15 @@ export async function createAdoptionPlan(
     name: options.projectName
   }, options.flowerVersion, existingPaths);
   const composedAdapters = conflicts.length === 0 ? adapterComposition(adapters, options.adapterBundle) : undefined;
+  assertNoExcludedWriteOverlap(excludedPaths, [
+    ".flower/project.json",
+    ".flower/ownership.json",
+    ".flower/lock.json",
+    ".flower/adoption.json",
+    ...(composedModules?.files.map(({ path: target }) => target) ?? []),
+    ...(composedAdapters?.artifacts.map(({ path: target }) => target) ?? []),
+    ...(composedAdapters ? [composedAdapters.statePath] : [])
+  ]);
   const payload: Omit<AdoptionPlan, "planId" | "digest"> = {
     schemaVersion: 1,
     command: "adopt",
@@ -352,6 +401,7 @@ export async function createAdoptionPlan(
     ...(composedAdapters ? { adapterComposition: composedAdapters } : {}),
     classifications: classified.classifications,
     excludedLocalRoots: [...EXCLUDED_LOCAL_ROOTS],
+    ...(excludedPaths.length ? { excludedPaths } : {}),
     metadata: [],
     conflicts,
     preconditions

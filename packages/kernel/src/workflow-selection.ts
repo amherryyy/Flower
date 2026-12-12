@@ -18,16 +18,27 @@ export interface WorkflowSelection {
 }
 
 const SENSITIVE_PATH = /(?:^|\/)(?:\.flower|\.github\/workflows|migrations?|database|db|schema|auth(?:entication)?|authorization|security|secrets?|billing|payments?|tenancy|roles?)(?:\/|\.|$)|(?:^|\/)(?:\.env(?:\.|$)|.*(?:secret|credential|permission|policy).*(?:\.|\/))/i;
+const SENSITIVE_GENERATED_NAME = /(?:^|\/)[^/]*(?:security|secret|credential|permission|policy)[^/]*(?:\/|$)/i;
 
 function normalizeFile(value: string): string {
   return value.replaceAll("\\", "/").replace(/^\.\//, "").trim();
+}
+
+function isSensitivePath(file: string): boolean {
+  // Ordinary generated state is protected by its ownership rule and digest checks;
+  // keep critical escalation for sensitive names inside that generated directory.
+  const generatedPath = file.match(/^\.flower\/generated\/(.+)$/i);
+  if (generatedPath) {
+    return SENSITIVE_PATH.test(generatedPath[1]!) || SENSITIVE_GENERATED_NAME.test(generatedPath[1]!);
+  }
+  return SENSITIVE_PATH.test(file);
 }
 
 export function selectTaskWorkflow(input: WorkflowSelectionInput): WorkflowSelection {
   if (input.summary.trim().length === 0) throw new Error("Task summary must not be empty");
   const files = [...new Set((input.files ?? []).map(normalizeFile).filter(Boolean))].sort((left, right) => left.localeCompare(right));
   const externalEffects = (input.externalEffects ?? []).map((effect) => effect.trim()).filter(Boolean);
-  const sensitiveFiles = files.filter((file) => SENSITIVE_PATH.test(file));
+  const sensitiveFiles = files.filter(isSensitivePath);
   const reasons: string[] = [];
 
   if (sensitiveFiles.length > 0) reasons.push("The task touches Flower metadata, deployment, data, authentication, or security paths.");

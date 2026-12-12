@@ -123,6 +123,30 @@ describe("F7 adoption planning", () => {
       .toThrowError(expect.objectContaining({ code: "adopt.invalidPlan" }));
   });
 
+  it("binds explicit exact-path exclusions and rejects unsafe or overlapping exclusions", async () => {
+    const directory = await fixture();
+    await write(directory, "output/local.json", "private generated data\n");
+    const inspection = await inspectAdoptionProject(directory, noGit);
+    const options = {
+      projectId: "existing-app",
+      projectName: "Existing App",
+      flowerVersion: "0.1.0",
+      excludedPaths: ["output\\", "output", "output/cache"]
+    };
+    const plan = await createAdoptionPlan(inspection, options);
+    expect(plan.excludedPaths).toEqual(["output"]);
+    expect(plan.classifications.map(({ path }) => path).some((path) => path.startsWith("output/"))).toBe(false);
+    expect(plan.planId).toBe((await createAdoptionPlan(inspection, options)).planId);
+    expect(plan.metadata).toContainEqual(expect.objectContaining({ path: ".flower/adoption.json" }));
+    expect(() => verifyAdoptionPlan(plan)).not.toThrow();
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: ["../outside"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.invalidExclusion" }));
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: ["/outside"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.invalidExclusion" }));
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: [".flower"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.exclusionWriteConflict" }));
+  });
+
   it("rejects blocked inspections and package managers not yet supported for application", async () => {
     const ambiguous = await fixture();
     await write(ambiguous, "yarn.lock", "");

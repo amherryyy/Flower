@@ -15,7 +15,14 @@
   ],
   "capabilities": {
     "reads": [
-      ".flower/*.json",
+      ".flower/project.json",
+      ".flower/ownership.json",
+      ".flower/adoption.json",
+      ".flower/journal/local/**",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".codex/agents/**",
+      "docs/agent-notes.md",
       "README.md",
       "FLOWER_SPEC.md",
       "docs/**/*.md",
@@ -39,8 +46,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 4435,
-      "digest": "sha256:8874d0bb46e03474d55b5cba6d0c450f0ba21231b2dc72e96514ef669ac1d91a"
+      "bytes": 5840,
+      "digest": "sha256:25c4fc0a723213810b2b7626f1145162586313f236f16550f6a4561273b5c449"
     }
   ]
 }

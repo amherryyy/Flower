@@ -21,6 +21,7 @@ for (const directory of bundledDirectories) {
 }
 
 const codexSkills = [
+  ["understand-project", "flower-understand-project", "Understand an existing repository and its canonical Flower context before engineering work."],
   ["implement-feature", "flower-implement-feature", "Implement a scoped feature with meaningful verification."],
   ["fix-bug", "flower-fix-bug", "Diagnose and correct a demonstrated software defect."],
   ["test-and-verify", "flower-test-and-verify", "Choose and run relevant checks, then report their evidence."],

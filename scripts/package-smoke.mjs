@@ -167,8 +167,22 @@ try {
   run(process.execPath, [cli, "init", pythonProjectDirectory, "--name", "Python Package Smoke", "--id", "python-package-smoke", "--template", "python-fastapi"], installDirectory);
   run(process.execPath, [cli, "skills", "sync", "--project", pythonProjectDirectory], installDirectory);
   const installedCodexSkill = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-implement-feature", "SKILL.md"), "utf8");
+  const installedProjectUnderstanding = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-understand-project", "SKILL.md"), "utf8");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
-  if (!installedCodexSkill.includes("# Implement a Feature") || skillState.skills.length !== 4) {
+  const expectedSkillIds = [
+    "flower-fix-bug",
+    "flower-implement-feature",
+    "flower-project-knowledge",
+    "flower-test-and-verify",
+    "flower-understand-project"
+  ].sort();
+  if (
+    !installedCodexSkill.includes("# Implement a Feature") ||
+    !installedProjectUnderstanding.includes("flower adopt . --inspect --json") ||
+    !installedProjectUnderstanding.includes(".flower/project.json") ||
+    !installedProjectUnderstanding.includes(".flower/adoption.json") ||
+    JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
+  ) {
     throw new Error("Packed CLI did not install the verified Codex skill set into the Python fixture project.");
   }
   const doctor = JSON.parse(run(process.execPath, [cli, "doctor", pythonProjectDirectory, "--json"], installDirectory));

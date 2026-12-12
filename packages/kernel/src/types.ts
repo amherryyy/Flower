@@ -61,6 +61,7 @@ export interface AdoptionPlanOptions {
   flowerVersion: string;
   modules?: readonly string[];
   adapters?: readonly ("codex" | "claude" | "github-actions")[];
+  excludedPaths?: readonly string[];
   moduleCatalog?: readonly VerifiedModulePackage[];
   adapterBundle?: AgentAdapterBundle;
 }
@@ -124,6 +125,7 @@ export interface AdoptionPlan {
   adapterComposition?: AdoptionAdapterComposition;
   classifications: AdoptionPathClassification[];
   excludedLocalRoots: string[];
+  excludedPaths?: string[];
   metadata: Array<{ path: string; digest: string }>;
   conflicts: AdoptionPlanConflict[];
   preconditions: {

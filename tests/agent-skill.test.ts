@@ -9,8 +9,10 @@ import {
 
 const temporaryDirectories: string[] = [];
 const understandProjectRoot = path.resolve("agentic/skills/understand-project");
+const bundledUnderstandProjectRoot = path.resolve("packages/cli/resources/skills/understand-project");
 const planFeatureRoot = path.resolve("agentic/skills/plan-feature");
 const newSkillRoots = [
+  ["flower/understand-project", path.resolve("agentic/skills/understand-project")],
   ["flower/implement-feature", path.resolve("agentic/skills/implement-feature")],
   ["flower/fix-bug", path.resolve("agentic/skills/fix-bug")],
   ["flower/test-and-verify", path.resolve("agentic/skills/test-and-verify")],
@@ -48,6 +50,19 @@ describe("bounded agent skill packages", () => {
     }));
     expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md"]);
     expect(skill.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
+  });
+
+  it("bundles current-version project discovery with Flower's real metadata paths", async () => {
+    const skill = await loadAndVerifyAgentSkill(bundledUnderstandProjectRoot, await schema(), "0.2.0-preview.0", "codex");
+    const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
+
+    expect(skill.manifest.id).toBe("flower-understand-project");
+    expect(instructions).toContain("flower adopt . --inspect --json");
+    expect(instructions).toContain(".flower/project.json");
+    expect(instructions).toContain(".flower/ownership.json");
+    expect(instructions).toContain(".flower/adoption.json");
+    expect(instructions).not.toContain(".flower/project.yml");
+    expect(instructions).not.toContain(".flower/state.md");
   });
 
   it("loads the bundled inspect-only feature planning skill", async () => {

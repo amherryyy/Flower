@@ -48,6 +48,7 @@ import {
   loadAndVerifyAgentSkill,
   materializeCodexSkills,
   loadAndVerifyTemplate,
+  normalizeAdoptionExcludedPaths,
   projectSchemaVersion,
   packageManager,
   resolveFrameworkVersion,
@@ -103,7 +104,7 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch"]);
+  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch"]);
   const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
@@ -905,6 +906,7 @@ function printAdoptionPlan(plan: AdoptionPlan, json: boolean): void {
   process.stdout.write(`Project: ${plan.project.name} (${plan.project.id}) at ${plan.projectRoot}\n`);
   process.stdout.write(`Package manager: ${plan.packageManager ?? "none detected"}\n`);
   process.stdout.write(`Existing project-owned files: ${plan.classifications.length}\n`);
+  process.stdout.write(`Explicitly excluded paths: ${plan.excludedPaths?.length ? plan.excludedPaths.join(", ") : "none"}\n`);
   process.stdout.write(`Modules requested: ${plan.modules.length ? plan.modules.join(", ") : "none"}\n`);
   process.stdout.write(`Adapters requested: ${plan.adapters.length ? plan.adapters.join(", ") : "none"}\n`);
   plan.metadata.forEach((document) => process.stdout.write(`- create ${document.path} (${document.digest})\n`));
@@ -925,7 +927,7 @@ function printHelp(): void {
   process.stdout.write("  flower adopt <existing-project-path> --inspect [--json]\n");
   process.stdout.write("  flower adopt <existing-project-path> [--name <name>] [--id <id>] [--json]\n");
   process.stdout.write("  flower adopt <existing-project-path> --dry-run [--name <name>] [--id <id>]\n");
-  process.stdout.write("               [--modules <ids>] [--adapters <ids>] [--catalog <path>] [--json]\n");
+  process.stdout.write("               [--modules <ids>] [--adapters <ids>] [--exclude <paths>] [--catalog <path>] [--json]\n");
   process.stdout.write("  flower security check [--project <path>] [--json]\n");
   process.stdout.write("  flower adapters sync [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
@@ -1660,7 +1662,7 @@ async function main(): Promise<number> {
       process.stderr.write("flower adopt requires an existing project directory\n");
       return EXIT.invalidArguments;
     }
-    const allowed = args.inspect ? [] : ["name", "id", "modules", "adapters", "catalog"];
+    const allowed = args.inspect ? [] : ["name", "id", "modules", "adapters", "exclude", "catalog"];
     const unsupported = unsupportedValueOptions(args, allowed);
     if (unsupported.length > 0 || (args.inspect && args.dryRun) || !args.install || args.initializeGit) {
       const option = unsupported[0]
@@ -1679,10 +1681,12 @@ async function main(): Promise<number> {
       const projectName = args.values.name ?? defaultProjectName(projectId);
       const modules = commaSeparated(args.values.modules);
       const adapters = commaSeparated(args.values.adapters) as ("codex" | "claude" | "github-actions")[];
+      const excludedPaths = normalizeAdoptionExcludedPaths(commaSeparated(args.values.exclude));
       if (inspection.alreadyManaged) {
         const plan = await loadAppliedAdoptionPlan(args.target);
         if (plan.project.id !== projectId || plan.project.name !== projectName ||
             JSON.stringify(plan.modules) !== JSON.stringify([...new Set(modules)].sort()) ||
+            JSON.stringify(plan.excludedPaths ?? []) !== JSON.stringify([...new Set(excludedPaths)].sort()) ||
             JSON.stringify(plan.adapters) !== JSON.stringify([...new Set(adapters)].sort())) {
           throw new AdoptionApplicationError("A different adoption is already applied", "adopt.alreadyManaged");
         }
@@ -1713,6 +1717,7 @@ async function main(): Promise<number> {
         flowerVersion: FLOWER_VERSION,
         modules,
         adapters: [],
+        ...(excludedPaths.length ? { excludedPaths } : {}),
         ...(moduleCatalog ? { moduleCatalog } : {})
       });
       let adapterContext;
@@ -1735,6 +1740,7 @@ async function main(): Promise<number> {
         flowerVersion: FLOWER_VERSION,
         modules,
         adapters,
+        ...(excludedPaths.length ? { excludedPaths } : {}),
         ...(moduleCatalog ? { moduleCatalog } : {}),
         ...(adapterContext ? { adapterBundle: adapterContext.bundle } : {})
       });
