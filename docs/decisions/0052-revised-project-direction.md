@@ -57,4 +57,16 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 
 ## Review triggers
 
+## M2–M5 progress — 2026-12-12
+
+- Added `flower skills sync` for four existing first-party Codex workflows. The CLI verifies bundled manifests and bytes, enforces generated ownership, records state, and preserves user edits. It uses native Codex skill files rather than a new runtime or skill service.
+- Added Godot/GDScript recognition to the existing read-only adoption inspection. Existing reconnaissance indicates PPTy can use the Node.js path and Mito can use the Godot path; those projects were not modified. Real adoption should begin with a user-approved read-only inspection of the current worktrees, then a separate reviewed plan for any writes.
+- Source-grounded project knowledge stays with ordinary repository search, accepted decisions, and citations. No vector database or separate index is justified by current evidence. Existing native review/debugger agent configurations remain in use; this slice does not add another agent architecture.
+- Added the missing GitHub Actions `build` check mapping (`npm run build`) and regression coverage; refreshed the generated root and fixture adapters. Root and fixture CLI validation now pass. The skill, adapter, and Godot adoption regression set passes 16 tests across 3 files; packed-CLI initialization, skill installation, idempotent sync, and validation passed on a disposable Python project.
+- Full-suite Windows execution remains incomplete: 206/249 passed, with 43 subprocess tests blocked by `spawn EPERM`; packed package smoke is blocked at nested npm startup. Typecheck and build pass, and live npm audit reports zero vulnerabilities. M1 remains open for hosted Windows/Ubuntu/macOS results and actual Rust/C# tests and runtime smoke.
+- Governance review confirms the canonical agent guidance already uses native Codex permissions for routine work and limits Flower approvals to workflow-declared consequential operations and Flower-managed transactions. Keep that lightweight boundary; do not add custom approval infrastructure. Existing declared `approval.require` steps and transactional protections remain intact.
+- No Flower or external project changes were made to PPTy or Mito. Read-only reconnaissance supports Node.js inspection for PPTy and Godot/GDScript inspection for Mito. Actual adoption requires inspecting each current worktree before a separately scoped write plan.
+
+## Review triggers
+
 Review this decision when M0 closes, after M1 language conformance evidence, or when a real project demonstrates that a deferred capability is needed.

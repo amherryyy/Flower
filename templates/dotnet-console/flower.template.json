@@ -26,7 +26,7 @@
     {
       "source": ".flower/ownership.json",
       "target": ".flower/ownership.json",
-      "digest": "sha256:3e0462523c358848e0a2d0e651b8d21d1b60c88d62352280d26fb4bfe3e96c72"
+      "digest": "sha256:0b64e1193d5003dfa31a88cd1b227eba2149618a7eb9be675784dd9a894e9cdc"
     },
     {
       "source": ".flower/project.json",
@@ -63,12 +63,12 @@
     {
       "source": "tests/FlowerApp.Tests.csproj",
       "target": "tests/FlowerApp.Tests.csproj",
-      "digest": "sha256:c2fcdf1212d4159582380c174e58c8b5a7bc5c1685980bb2674971175ee85f0c"
+      "digest": "sha256:3eb659da1923e4266f4d7aec4c2cdf665ffa22171f013a54ee72c852226927a5"
     },
     {
       "source": "tests/packages.lock.json",
       "target": "tests/packages.lock.json",
-      "digest": "sha256:c734f509652b603c8bacce21f02fe3def4bb657ac6ef74df92d459fade413515"
+      "digest": "sha256:0250a050c059f31272266563bf19d8c597ca74b5e88a0d03b9ac33efcf7963ca"
     },
     {
       "source": "tests/FlowerAppTests.cs",

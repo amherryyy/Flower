@@ -280,7 +280,9 @@ export async function inspectAdoptionProject(
   const packageManager = await packageManagerInspection(root, packageDocument, diagnostics);
   const hasTsConfig = await present(root, "tsconfig.json", diagnostics, "file");
   const hasJsConfig = await present(root, "jsconfig.json", diagnostics, "file");
-  const languages = hasTsConfig ? ["typescript"] : packageDocument || hasJsConfig ? ["javascript"] : [];
+  const hasGodot = await present(root, "project.godot", diagnostics, "file");
+  const hasGdScript = hasGodot && (await present(root, "main.gd", diagnostics, "file") || (await readdir(root, { withFileTypes: true })).some((entry) => entry.isFile() && entry.name.endsWith(".gd")));
+  const languages = hasGdScript ? ["gdscript"] : hasTsConfig ? ["typescript"] : packageDocument || hasJsConfig ? ["javascript"] : [];
   const runtimes = packageDocument ? ["node"] : [];
 
   const web = new Set<string>();
@@ -317,7 +319,7 @@ export async function inspectAdoptionProject(
     if (await present(root, relative, diagnostics, "file")) agentInstructions.push(relative);
   }
   const git = await inspectGit(root, runner, diagnostics);
-  if (languages.length === 0) diagnostics.push(diagnostic("adopt.languageMissing", ".", "No JavaScript or TypeScript project evidence was detected", "warning"));
+  if (languages.length === 0) diagnostics.push(diagnostic("adopt.languageMissing", ".", "No supported application language evidence was detected", "warning"));
 
   const orderedDiagnostics = sortedDiagnostics(diagnostics);
   return {

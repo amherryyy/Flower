@@ -165,6 +165,12 @@ try {
   ) throw new Error("Packed CLI did not transactionally apply the release fixture update and preserve project-owned content.");
 
   run(process.execPath, [cli, "init", pythonProjectDirectory, "--name", "Python Package Smoke", "--id", "python-package-smoke", "--template", "python-fastapi"], installDirectory);
+  run(process.execPath, [cli, "skills", "sync", "--project", pythonProjectDirectory], installDirectory);
+  const installedCodexSkill = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-implement-feature", "SKILL.md"), "utf8");
+  const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
+  if (!installedCodexSkill.includes("# Implement a Feature") || skillState.skills.length !== 4) {
+    throw new Error("Packed CLI did not install the verified Codex skill set into the Python fixture project.");
+  }
   const doctor = JSON.parse(run(process.execPath, [cli, "doctor", pythonProjectDirectory, "--json"], installDirectory));
   const runtimeChecks = new Map(doctor.checks.map(({ id, status }) => [id, status]));
   if (runtimeChecks.get("runtime.package-manager") !== "pass" || runtimeChecks.get("runtime.python") !== "pass") {

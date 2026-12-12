@@ -117,6 +117,7 @@ describe("F5 agent adapter generation", () => {
   it("generates a deterministic read-only CI projection from canonical checks", async () => {
     const source = await input();
     source.project.adapters = { githubActions: true };
+    source.workflows[0]!.steps.find(({ action }) => action === "checks.run")!.checks!.push("build");
     const bundle = createAgentAdapterBundle(source);
 
     expect(bundle.artifacts).toHaveLength(1);
@@ -131,6 +132,7 @@ describe("F5 agent adapter generation", () => {
     expect(artifact.content).toContain("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683");
     expect(artifact.content).toContain("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020");
     expect(artifact.content).toContain("run: npm test");
+    expect(artifact.content).toContain("run: npm run build");
     expect(artifact.content).toContain("run: npm run flower -- security check");
     expect(artifact.content).not.toContain("agent.delegate");
     expect(artifact.content).not.toContain("approval.require");

@@ -105,6 +105,7 @@ export function createAdoptionMetadataDocuments(source: AdoptionMetadataSource):
         { pattern: ".flower/cache/**", owner: "local", policy: "never-commit" },
         { pattern: ".flower/journal/local/**", owner: "local", policy: "never-commit" },
         { pattern: ".flower/journal/workflows/**", owner: "local", policy: "never-commit" },
+        { pattern: ".agents/skills/**", owner: "generated", policy: "replace-if-unmodified" },
         ...(!existingPaths.has("AGENTS.md") ? [{ pattern: "AGENTS.md", owner: "generated", policy: "replace-if-unmodified" }] : []),
         ...(!existingPaths.has("CLAUDE.md") ? [{ pattern: "CLAUDE.md", owner: "generated", policy: "replace-if-unmodified" }] : []),
         ...(!existingPaths.has(".github/workflows/flower-generated.yml")

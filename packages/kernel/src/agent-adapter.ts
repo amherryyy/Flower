@@ -45,6 +45,7 @@ const CHECK_COMMANDS: Readonly<Record<string, string>> = {
   tests: "npm test",
   typecheck: "npm run typecheck",
   lint: "npm run lint --if-present",
+  build: "npm run build",
   architecture: "npm run flower -- validate .",
   security: "npm run flower -- security check"
 };

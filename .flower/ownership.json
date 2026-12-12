@@ -2,6 +2,11 @@
   "version": 1,
   "rules": [
     {
+      "pattern": ".agents/skills/**",
+      "owner": "generated",
+      "policy": "replace-if-unmodified"
+    },
+    {
       "pattern": ".flower/generated/**",
       "owner": "generated",
       "policy": "replace-if-unmodified"
@@ -98,6 +103,11 @@
     },
     {
       "pattern": "scripts/**",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": "workflows/**",
       "owner": "framework",
       "policy": "package-managed"
     },

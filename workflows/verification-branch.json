@@ -1,0 +1,174 @@
+{
+  "$schema": "https://flower.dev/schemas/workflow/v1.json",
+  "schemaVersion": 1,
+  "id": "verification-branch",
+  "version": 1,
+  "description": "Publish an explicitly approved checkpoint only to codex/m1-verification, then require hosted verification before recording completion.",
+  "inputs": [
+    {
+      "id": "taskId",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "summary",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "targetBranch",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "baseOwnershipDigest",
+      "type": "string",
+      "required": true
+    }
+  ],
+  "steps": [
+    {
+      "id": "preflight",
+      "action": "project.validate",
+      "reads": [
+        ".flower/**"
+      ],
+      "writes": [],
+      "externalEffects": []
+    },
+    {
+      "id": "plan",
+      "action": "feature.plan",
+      "reads": [
+        "**"
+      ],
+      "writes": [
+        ".flower/journal/workflows/**"
+      ],
+      "externalEffects": []
+    },
+    {
+      "id": "approve",
+      "action": "approval.require",
+      "reads": [],
+      "writes": [],
+      "externalEffects": []
+    },
+    {
+      "id": "implement",
+      "action": "agent.delegate",
+      "reads": [
+        "**"
+      ],
+      "writes": [
+        ".agents/skills/flower-fix-bug/SKILL.md",
+        ".agents/skills/flower-implement-feature/SKILL.md",
+        ".agents/skills/flower-project-knowledge/SKILL.md",
+        ".agents/skills/flower-test-and-verify/SKILL.md",
+        ".flower/generated/agent-adapters.json",
+        ".flower/generated/agent-skills.json",
+        ".flower/ownership.json",
+        ".github/workflows/flower-generated.yml",
+        "AGENTS.md",
+        "FLOWER_AGENTIC_SPEC.md",
+        "docs/agent-notes.md",
+        "docs/audits/m1-integration-readiness.md",
+        "docs/decisions/0052-revised-project-direction.md",
+        "packages/cli/resources/skills/fix-bug/SKILL.md",
+        "packages/cli/resources/skills/fix-bug/skill.json",
+        "packages/cli/resources/skills/implement-feature/SKILL.md",
+        "packages/cli/resources/skills/implement-feature/skill.json",
+        "packages/cli/resources/skills/project-knowledge/SKILL.md",
+        "packages/cli/resources/skills/project-knowledge/skill.json",
+        "packages/cli/resources/skills/test-and-verify/SKILL.md",
+        "packages/cli/resources/skills/test-and-verify/skill.json",
+        "packages/cli/resources/templates/dotnet-console/.flower/ownership.json",
+        "packages/cli/resources/templates/dotnet-console/flower.template.json",
+        "packages/cli/resources/templates/next-supabase/.flower/ownership.json",
+        "packages/cli/resources/templates/next-supabase/flower.template.json",
+        "packages/cli/resources/templates/python-fastapi/.flower/ownership.json",
+        "packages/cli/resources/templates/python-fastapi/flower.template.json",
+        "packages/cli/resources/templates/rust-cli/.flower/ownership.json",
+        "packages/cli/resources/templates/rust-cli/flower.template.json",
+        "packages/cli/resources/workflows/verification-branch.json",
+        "packages/cli/scripts/copy-resources.mjs",
+        "packages/cli/src/index.ts",
+        "packages/kernel/src/adoption-inspection.ts",
+        "packages/kernel/src/adoption-plan.ts",
+        "packages/kernel/src/agent-adapter.ts",
+        "packages/kernel/src/agent-skill-materialization.ts",
+        "packages/kernel/src/index.ts",
+        "scripts/package-smoke.mjs",
+        "templates/dotnet-console/.flower/ownership.json",
+        "templates/dotnet-console/flower.template.json",
+        "templates/next-supabase/.flower/ownership.json",
+        "templates/next-supabase/flower.template.json",
+        "templates/python-fastapi/.flower/ownership.json",
+        "templates/python-fastapi/flower.template.json",
+        "templates/rust-cli/.flower/ownership.json",
+        "templates/rust-cli/flower.template.json",
+        "tests/adoption-inspection.test.ts",
+        "tests/agent-adapter.test.ts",
+        "tests/agent-skill-materialization.test.ts",
+        "tests/cli.test.ts",
+        "tests/fixtures/adoption-godot-project/main.gd",
+        "tests/fixtures/adoption-godot-project/project.godot",
+        "tests/fixtures/adoption-godot-project/tools/check.py",
+        "tests/fixtures/valid-project/.flower/generated/agent-adapters.json",
+        "tests/fixtures/valid-project/AGENTS.md",
+        "workflows/verification-branch.json"
+      ],
+      "externalEffects": [
+        "agent.invoke"
+      ],
+      "ownership": {
+        "allow": [
+          "framework",
+          "generated",
+          "project"
+        ]
+      }
+    },
+    {
+      "id": "publish-verification-branch",
+      "action": "external.perform",
+      "reads": [
+        "**"
+      ],
+      "writes": [],
+      "externalEffects": [
+        "network.publish"
+      ]
+    },
+    {
+      "id": "hosted-verify",
+      "action": "checks.run",
+      "reads": [
+        "**"
+      ],
+      "writes": [],
+      "externalEffects": [
+        "process.execute"
+      ],
+      "checks": [
+        "tests",
+        "typecheck",
+        "lint",
+        "build",
+        "architecture",
+        "security"
+      ]
+    },
+    {
+      "id": "record",
+      "action": "verification.write",
+      "reads": [
+        ".flower/journal/**"
+      ],
+      "writes": [
+        ".flower/journal/**"
+      ],
+      "externalEffects": []
+    }
+  ]
+}

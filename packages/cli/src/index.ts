@@ -45,6 +45,8 @@ import {
   loadAppliedAdoptionPlan,
   loadModuleCatalog,
   loadAndVerifyReleasePackage,
+  loadAndVerifyAgentSkill,
+  materializeCodexSkills,
   loadAndVerifyTemplate,
   projectSchemaVersion,
   packageManager,
@@ -101,7 +103,7 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile"]);
+  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch"]);
   const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
@@ -898,6 +900,7 @@ function printHelp(): void {
   process.stdout.write("               [--modules <ids>] [--adapters <ids>] [--catalog <path>] [--json]\n");
   process.stdout.write("  flower security check [--project <path>] [--json]\n");
   process.stdout.write("  flower adapters sync [--project <path>] [--dry-run] [--json]\n");
+  process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
   process.stdout.write("  flower templates [--json]\n");
   process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
   process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
@@ -1100,6 +1103,33 @@ async function main(): Promise<number> {
   if (args.help || !args.command) {
     printHelp();
     return EXIT.success;
+  }
+
+  if (args.command === "skills") {
+    if (args.target !== "sync" || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || Object.keys(args.values).some((key) => key !== "project")) {
+      process.stderr.write("Usage: flower skills sync [--project <path>] [--json]\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const root = path.resolve(args.values.project ?? process.cwd());
+      const project = await loadJson(path.join(root, ".flower", "project.json")) as ProjectManifest;
+      const ownership = await loadJson(path.join(root, ".flower", "ownership.json")) as OwnershipManifest;
+      const skillSchema = await loadJson(path.join(schemaRoot(), "skill", "v1.json")) as object;
+      const projectValidation = validateDocument(await loadJson(path.join(schemaRoot(), "project", "v1.json")) as object, project, "project");
+      const ownershipValidation = validateDocument(await loadJson(path.join(schemaRoot(), "ownership", "v1.json")) as object, ownership, "ownership");
+      if (!projectValidation.valid || !ownershipValidation.valid) throw new Error("Project or ownership metadata is invalid; no Codex skill files were changed.");
+      const skillsRoot = path.join(resourceRoot(), "skills");
+      const ids = (await readdir(skillsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      const packages = await Promise.all(ids.map((id) => loadAndVerifyAgentSkill(path.join(skillsRoot, id), skillSchema, FLOWER_VERSION, "codex")));
+      const result = await materializeCodexSkills(root, ownership, packages);
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "skills-sync", state: result.status, skills: result.skills, changedPaths: result.changedPaths }, null, 2)}\n`);
+      else process.stdout.write(`${result.status === "unchanged" ? "Codex skills are current" : "Installed Codex skills"}: ${result.skills.join(", ")}\n`);
+      return EXIT.success;
+    } catch (error) {
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "skills-sync", state: "blocked", code: (error as { code?: string }).code ?? "skill.syncFailed", message: error instanceof Error ? error.message : "Codex skills could not be installed" }, null, 2)}\n`);
+      else process.stderr.write(`${error instanceof Error ? error.message : "Codex skills could not be installed"}\n`);
+      return EXIT.failure;
+    }
   }
 
   if (args.command === "templates") {

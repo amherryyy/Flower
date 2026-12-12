@@ -60,6 +60,15 @@ function gitRunner(root: string, options: { dirty?: boolean; ancestor?: string }
 const noGit: CommandRunner = async () => ({ exitCode: 128, stdout: "", stderr: "not a git repository" });
 
 describe("F7 adoption inspection", () => {
+  it("detects a Godot project and GDScript without invoking a language runtime", async () => {
+    const root = await temporaryDirectory();
+    await write(root, "project.godot", "config_version=5\n");
+    await write(root, "main.gd", "extends Node\n");
+    const result = await inspectAdoptionProject(root, noGit);
+    expect(result.stack.languages).toEqual(["gdscript"]);
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("adopt.languageMissing");
+  });
+
   it("inspects a Next.js/Supabase project deterministically without changing a byte", async () => {
     const root = await temporaryDirectory();
     await write(root, "package.json", `${JSON.stringify({
