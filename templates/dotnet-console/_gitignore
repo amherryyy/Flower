@@ -2,5 +2,6 @@ bin/
 obj/
 .vs/
 TestResults/
+.flower/cache/
 *.user
 *.suo

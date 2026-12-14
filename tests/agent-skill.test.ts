@@ -16,7 +16,9 @@ const newSkillRoots = [
   ["flower/implement-feature", path.resolve("agentic/skills/implement-feature")],
   ["flower/fix-bug", path.resolve("agentic/skills/fix-bug")],
   ["flower/test-and-verify", path.resolve("agentic/skills/test-and-verify")],
-  ["flower/project-knowledge", path.resolve("agentic/skills/project-knowledge")]
+  ["flower/evaluate-retrieval", path.resolve("agentic/skills/evaluate-retrieval")],
+  ["flower/project-knowledge", path.resolve("agentic/skills/project-knowledge")],
+  ["flower/code-intelligence", path.resolve("agentic/skills/code-intelligence")]
 ] as const;
 
 afterEach(async () => {
@@ -38,6 +40,22 @@ async function copyBundledSkill(): Promise<string> {
 }
 
 describe("bounded agent skill packages", () => {
+  it("keeps code tracing inspect-only and digest-verified", async () => {
+    const skill = await loadAndVerifyAgentSkill(
+      path.resolve("agentic/skills/code-intelligence"),
+      await schema(),
+      "0.2.0-preview.0",
+      "codex"
+    );
+
+    expect(skill.manifest.id).toBe("flower/code-intelligence");
+    expect(skill.manifest.capabilities.writes).toEqual([]);
+    expect(skill.manifest.capabilities.network).toBe(false);
+    expect(skill.manifest.capabilities.externalEffects).toEqual([]);
+    expect(skill.manifest.capabilities.approvals).toEqual([]);
+    expect(skill.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
+  });
+
   it("loads the bundled inspect-only project understanding skill", async () => {
     const skill = await loadAndVerifyAgentSkill(understandProjectRoot, await schema(), "0.1.0", "codex");
 
@@ -65,6 +83,23 @@ describe("bounded agent skill packages", () => {
     expect(instructions).not.toContain(".flower/state.md");
   });
 
+  it("loads retrieval evaluation without granting project writes or network access", async () => {
+    const skill = await loadAndVerifyAgentSkill(
+      path.resolve("agentic/skills/evaluate-retrieval"),
+      await schema(),
+      "0.2.0-preview.0",
+      "codex"
+    );
+    const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
+
+    expect(skill.manifest.id).toBe("flower/evaluate-retrieval");
+    expect(skill.manifest.capabilities.writes).toEqual([]);
+    expect(skill.manifest.capabilities.network).toBe(false);
+    expect(instructions).toContain("recall@k");
+    expect(instructions).toContain("unsupported answers");
+    expect(instructions).toContain("Do not add a vector database");
+  });
+
   it("loads the bundled inspect-only feature planning skill", async () => {
     const skill = await loadAndVerifyAgentSkill(planFeatureRoot, await schema(), "0.1.0", "claude");
 
@@ -88,7 +123,9 @@ describe("bounded agent skill packages", () => {
         externalEffects: [],
         approvals: []
       }));
-      expect(skill.files.map((file) => file.path)).toEqual(["SKILL.md"]);
+      expect(skill.files.map((file) => file.path)).toEqual(
+        id === "flower/evaluate-retrieval" ? ["SKILL.md", "scripts/evaluate-retrieval.mjs"] : ["SKILL.md"]
+      );
     }
   });
 

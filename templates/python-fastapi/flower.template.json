@@ -15,7 +15,7 @@
     {
       "source": "_gitignore",
       "target": ".gitignore",
-      "digest": "sha256:7ee8f8c64468e77d9596412f5a9572ba5261ea78d6578afdf25112cad1ac73f7"
+      "digest": "sha256:f9c36b81b5361df45b72da6901a7259359ca88cad884f325a81acba45b70c72b"
     },
     {
       "source": ".flower/lock.json",

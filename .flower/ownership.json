@@ -115,6 +115,31 @@
       "pattern": ".codex/agents/**",
       "owner": "project",
       "policy": "never-overwrite"
+    },
+    {
+      "pattern": "package.json",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": "package-lock.json",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": "tsconfig.base.json",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": "vitest.config.ts",
+      "owner": "framework",
+      "policy": "package-managed"
+    },
+    {
+      "pattern": "*",
+      "owner": "project",
+      "policy": "never-overwrite"
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -164,16 +164,28 @@ try {
     !updatedRuntime.includes('projectBanner = "customized by the project"')
   ) throw new Error("Packed CLI did not transactionally apply the release fixture update and preserve project-owned content.");
 
-  run(process.execPath, [cli, "init", pythonProjectDirectory, "--name", "Python Package Smoke", "--id", "python-package-smoke", "--template", "python-fastapi"], installDirectory);
+  run(process.execPath, [cli, "init", pythonProjectDirectory, "--name", "Python Package Smoke", "--id", "python-package-smoke", "--template", "python-fastapi", "--git"], installDirectory);
+  run("git", ["add", "-A"], pythonProjectDirectory);
+  run("git", ["-c", "user.name=Flower Package Smoke", "-c", "user.email=flower-package-smoke@example.invalid", "commit", "-m", "fixture"], pythonProjectDirectory);
+  run(process.execPath, [cli, "knowledge", "index", "--project", pythonProjectDirectory], installDirectory);
+  const knowledgeSearch = JSON.parse(run(process.execPath, [cli, "knowledge", "search", "--project", pythonProjectDirectory, "--query", "FastAPI health endpoint", "--json"], installDirectory));
+  if (
+    knowledgeSearch.stale !== false ||
+    !knowledgeSearch.hits.some(({ path: hitPath, excerpt }) => hitPath === "app/main.py" && excerpt.includes('@app.get("/health")'))
+  ) throw new Error("Packed CLI did not index the Python template and return a fresh, source-cited health endpoint result.");
   run(process.execPath, [cli, "skills", "sync", "--project", pythonProjectDirectory], installDirectory);
   const installedCodexSkill = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-implement-feature", "SKILL.md"), "utf8");
   const installedProjectUnderstanding = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-understand-project", "SKILL.md"), "utf8");
+  const installedProjectKnowledge = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-project-knowledge", "SKILL.md"), "utf8");
+  const installedRetrievalEvaluation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "SKILL.md"), "utf8");
+  const installedRetrievalEvaluator = path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "scripts", "evaluate-retrieval.mjs");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
   const expectedSkillIds = [
     "flower-fix-bug",
     "flower-implement-feature",
     "flower-project-knowledge",
     "flower-test-and-verify",
+    "flower-evaluate-retrieval",
     "flower-understand-project"
   ].sort();
   if (
@@ -181,10 +193,44 @@ try {
     !installedProjectUnderstanding.includes("flower adopt . --inspect --json") ||
     !installedProjectUnderstanding.includes(".flower/project.json") ||
     !installedProjectUnderstanding.includes(".flower/adoption.json") ||
+    !installedRetrievalEvaluation.includes("recall@k") ||
+    !installedRetrievalEvaluation.includes("negative questions") ||
+    !installedProjectKnowledge.includes("flower knowledge search") ||
     JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
   ) {
     throw new Error("Packed CLI did not install the verified Codex skill set into the Python fixture project.");
   }
+  const retrievalGold = path.join(temporaryRoot, "retrieval-gold.jsonl");
+  const retrievalCurrent = path.join(temporaryRoot, "retrieval-current.jsonl");
+  const retrievalBaseline = path.join(temporaryRoot, "retrieval-baseline.jsonl");
+  await Promise.all([
+    writeFile(retrievalGold, [
+      JSON.stringify({ queryId: "paraphrase", category: "paraphrase", relevantSourceIds: ["source-b"] }),
+      JSON.stringify({ queryId: "unsupported", category: "negative", relevantSourceIds: [] })
+    ].join("\n") + "\n"),
+    writeFile(retrievalCurrent, [
+      JSON.stringify({ queryId: "paraphrase", retrievedSourceIds: ["source-b"] }),
+      JSON.stringify({ queryId: "unsupported", retrievedSourceIds: ["source-x"] })
+    ].join("\n") + "\n"),
+    writeFile(retrievalBaseline, [
+      JSON.stringify({ queryId: "paraphrase", retrievedSourceIds: ["source-x"] }),
+      JSON.stringify({ queryId: "unsupported", retrievedSourceIds: [] })
+    ].join("\n") + "\n")
+  ]);
+  const retrievalReport = JSON.parse(run(process.execPath, [
+    installedRetrievalEvaluator,
+    "--gold", retrievalGold,
+    "--run", retrievalCurrent,
+    "--baseline", retrievalBaseline,
+    "--k", "1",
+    "--json"
+  ], pythonProjectDirectory));
+  if (
+    retrievalReport.candidate.overall.recallAtK !== 1 ||
+    retrievalReport.candidate.overall.noEvidenceFalseHitRate !== 1 ||
+    retrievalReport.baseline.overall.recallAtK !== 0 ||
+    retrievalReport.delta.overall.recallAtK !== 1
+  ) throw new Error("Packed retrieval evaluation skill did not execute and compare labeled source rankings correctly.");
   const doctor = JSON.parse(run(process.execPath, [cli, "doctor", pythonProjectDirectory, "--json"], installDirectory));
   const runtimeChecks = new Map(doctor.checks.map(({ id, status }) => [id, status]));
   if (runtimeChecks.get("runtime.package-manager") !== "pass" || runtimeChecks.get("runtime.python") !== "pass") {

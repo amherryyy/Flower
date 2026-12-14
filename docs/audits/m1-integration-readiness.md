@@ -4,6 +4,12 @@
 
 **M1 is closed on the verified starter-project scope.** GitHub Actions run `48939351595` passed on Windows, Ubuntu, and macOS, including the full 249-test TypeScript suite and packed Python, Rust, and C# smoke. PostgreSQL certification also passed. This workstation's Windows Application Control policy remains unchanged; the hosted Windows result provides the runtime evidence unavailable locally.
 
+## Follow-up verification — 2026-12-12
+
+- The owner-approved adoption and project-discovery checkpoint is `74bf81f82f307dee0523cd5f179d559633c239c4`, pushed only to `codex/m1-verification`. Hosted CI run `48964690861` passed PostgreSQL certification and the Windows, Ubuntu, and macOS jobs. Each platform passed build, security policy, typecheck, tests, fixture validation, and packed CLI smoke. The Ubuntu dependency audit passed; Windows and macOS skip that Linux-only step.
+- After adding the retrieval evaluator and project-knowledge improvements locally, `npm.cmd test` passed 261 tests across 43 files, `npm.cmd run typecheck` passed, and packed smoke installed all six skills, executed the installed evaluator against labeled baseline/candidate JSONL, and initialized, verified, tested, built, and ran the Python, Rust, and C# templates. `npm.cmd run audit:dependencies` reported zero vulnerabilities, Flower validation passed, and the security scan returned `secure: true` with `vulnerabilityDatabase: not-configured`. These local results cover the subsequent uncommitted capability changes; hosted CI run `48964690861` does not include them.
+- The workstation now executes generated Rust and .NET tests and applications after the owner resolved Windows Smart App Control. Ordinary sandboxed worker spawning remains restricted (`spawn EPERM`); the successful runs used the supported elevated execution permission without changing Windows security policy.
+
 ## Implemented
 
 - Added a verified `rust-cli` template with Cargo metadata, a meaningful unit test, stable Rust minimum, formatting, Clippy, compilation, and runtime commands.

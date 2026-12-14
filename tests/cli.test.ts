@@ -476,6 +476,49 @@ describe("flower CLI", () => {
     expect(project.project.name).toBe("Created App");
   });
 
+  it("indexes tracked project knowledge locally and returns cited, freshness-aware results", () => {
+    const target = path.join(temporaryDirectory(), "knowledge-project");
+    expect(run("init", target, "--name", "Knowledge Project", "--skip-install", "--git").status).toBe(0);
+    const notesPath = path.join(target, "docs", "agent-notes.md");
+    mkdirSync(path.dirname(notesPath), { recursive: true });
+    writeFileSync(notesPath, "# Release evidence\n\nThe verified deployment uses immutable regional artifact attestations and a staged rollback window.\n");
+    const auditPath = path.join(target, "design", "current-build-audit.md");
+    mkdirSync(path.dirname(auditPath), { recursive: true });
+    writeFileSync(auditPath, "# Seed bell transfer audit\n\nA seed bell save write failure leaves the object in place and shows a retry prompt.\n");
+    writeFileSync(path.join(target, "seed_bell_test.gd"), "func test_seed_bell_save_retry() -> void:\n\tassert_true(true)\n\t# seed bell save write failure leaves the object in place\n");
+    const add = spawnSync("git", ["-C", target, "add", "-A"], { encoding: "utf8" });
+    expect(add.status).toBe(0);
+    const commit = spawnSync("git", ["-C", target, "-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture"], { encoding: "utf8" });
+    expect(commit.status).toBe(0);
+
+    const indexed = run("knowledge", "index", "--project", target, "--json");
+    expect(indexed.status).toBe(0);
+    const indexResult = JSON.parse(indexed.stdout) as { files: number; chunks: number; trackedFilesOnly: boolean };
+    expect(indexResult.files).toBeGreaterThan(0);
+    expect(indexResult.chunks).toBeGreaterThan(0);
+    expect(indexResult.trackedFilesOnly).toBe(true);
+
+    const searched = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
+    expect(searched.status).toBe(0);
+    const result = JSON.parse(searched.stdout) as { stale: boolean; hits: Array<{ citation: string; authority: string; excerpt: string }> };
+    expect(result.stale).toBe(false);
+    expect(result.hits[0]).toEqual(expect.objectContaining({ citation: "docs/agent-notes.md:1-4", authority: "project memory" }));
+    expect(result.hits[0]?.excerpt).toContain("immutable regional artifact attestations");
+
+    const authority = run("knowledge", "search", "--project", target, "--query", "seed bell save write failure retry prompt", "--json");
+    expect(authority.status).toBe(0);
+    const authorityResult = JSON.parse(authority.stdout) as { hits: Array<{ path: string; authority: string }> };
+    expect(authorityResult.hits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "design/current-build-audit.md", authority: "verification record" }),
+      expect.objectContaining({ path: "seed_bell_test.gd", authority: "behavior evidence" })
+    ]));
+
+    writeFileSync(notesPath, "# Release evidence\n\nThe deployment now uses a signed regional artifact attestation and staged rollback window.\n");
+    const stale = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
+    expect(stale.status).toBe(0);
+    expect(JSON.parse(stale.stdout)).toEqual(expect.objectContaining({ stale: true }));
+  });
+
   it("refuses a non-empty initialization target without changing it", () => {
     const target = temporaryDirectory();
     const sentinel = path.join(target, "keep.txt");

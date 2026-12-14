@@ -15,6 +15,7 @@
     "typecheck": "npm run build -w @amher/kernel && npm run typecheck -w @amher/kernel && npm run typecheck -w @amher/cli",
     "test": "npm run build && vitest run",
     "flower": "node packages/cli/dist/index.js",
+    "retrieval:eval": "node agentic/skills/evaluate-retrieval/scripts/evaluate-retrieval.mjs",
     "flower:security": "npm run flower -- security check",
     "package:smoke": "node scripts/package-smoke.mjs",
     "audit:dependencies": "npm audit --audit-level=high"

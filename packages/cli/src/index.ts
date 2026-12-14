@@ -73,6 +73,7 @@ import {
   type VerificationCheckResult
 } from "@amher/kernel";
 import { loadAgentAdapterAdoptionContext, loadAgentAdapterCliContext, validateProjectAgentAdapters } from "./agent-adapters.js";
+import { indexProjectKnowledge, searchProjectKnowledge } from "./knowledge.js";
 
 const EXIT = {
   success: 0,
@@ -93,6 +94,8 @@ interface ParsedArguments {
   inspect: boolean;
   install: boolean;
   initializeGit: boolean;
+  fuzzy: boolean;
+  includeUntracked: boolean;
   values: Record<string, string>;
   unknownOptions: string[];
 }
@@ -104,8 +107,8 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist"]);
+  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -135,6 +138,8 @@ function parseArguments(argv: string[]): ParsedArguments {
     inspect: argv.includes("--inspect"),
     install: !argv.includes("--skip-install"),
     initializeGit: argv.includes("--git"),
+    fuzzy: argv.includes("--fuzzy"),
+    includeUntracked: argv.includes("--include-untracked"),
     values,
     unknownOptions
   };
@@ -931,6 +936,8 @@ function printHelp(): void {
   process.stdout.write("  flower security check [--project <path>] [--json]\n");
   process.stdout.write("  flower adapters sync [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
+  process.stdout.write("  flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
+  process.stdout.write("  flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
   process.stdout.write("  flower templates [--json]\n");
   process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
   process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
@@ -1133,6 +1140,48 @@ async function main(): Promise<number> {
   if (args.help || !args.command) {
     printHelp();
     return EXIT.success;
+  }
+
+  if (args.command === "knowledge") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    try {
+      if (args.target === "index") {
+        const unsupported = unsupportedValueOptions(args, ["project"]);
+        if (unsupported.length > 0 || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy) {
+          process.stderr.write("Usage: flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await indexProjectKnowledge(projectRoot, { includeUntracked: args.includeUntracked });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-index", ...result }, null, 2)}\n`);
+        else process.stdout.write(`Indexed ${result.chunks} source-grounded passages from ${result.files} files for ${result.branch}@${result.commit.slice(0, 12)}.\nStored locally at ${result.indexPath}; skipped ${result.skippedFiles} files.\n`);
+        return EXIT.success;
+      }
+      if (args.target === "search") {
+        const unsupported = unsupportedValueOptions(args, ["project", "query", "limit"]);
+        const query = args.values.query ?? "";
+        const limitValue = args.values.limit ?? "8";
+        if (unsupported.length > 0 || !query.trim() || !/^\d+$/.test(limitValue) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.includeUntracked) {
+          process.stderr.write("Usage: flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await searchProjectKnowledge(projectRoot, query, { limit: Number(limitValue), fuzzy: args.fuzzy });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-search", ...result }, null, 2)}\n`);
+        else {
+          process.stdout.write(`${result.hits.length} source-grounded results for “${result.query}” (index ${result.indexedCommit.slice(0, 12)}).${result.stale ? " The index is stale; run 'flower knowledge index'." : ""}\n`);
+          result.hits.forEach((hit, index) => {
+            process.stdout.write(`${index + 1}. ${hit.citation} [${hit.authority}; score ${hit.score.toFixed(3)}]${hit.section ? ` — ${hit.section}` : ""}\n`);
+            process.stdout.write(`   ${hit.excerpt.replace(/\s+/g, " ").slice(0, 360)}${hit.excerpt.length > 360 ? "…" : ""}\n`);
+          });
+        }
+        return EXIT.success;
+      }
+      process.stderr.write("Usage: flower knowledge index [--project <path>] [--include-untracked] [--json]\n       flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+      return EXIT.invalidArguments;
+    } catch (error) {
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `knowledge-${args.target ?? "unknown"}`, state: "blocked", message: error instanceof Error ? error.message : "Project knowledge operation failed" }, null, 2)}\n`);
+      else process.stderr.write(`${error instanceof Error ? error.message : "Project knowledge operation failed"}\n`);
+      return EXIT.failure;
+    }
   }
 
   if (args.command === "skills") {

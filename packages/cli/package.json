@@ -26,7 +26,8 @@
     "clean": "node -e \"const fs=require('node:fs'); for (const name of ['dist','resources']) fs.rmSync(name,{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@amher/kernel": "0.2.0-preview.0"
+    "@amher/kernel": "0.2.0-preview.0",
+    "minisearch": "7.2.0"
   },
   "engines": {
     "node": ">=22"
