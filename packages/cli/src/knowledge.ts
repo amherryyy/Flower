@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import MiniSearch from "minisearch";
+import MiniSearch, { type SearchResult } from "minisearch";
 import { classifyPath, type OwnershipManifest } from "@amher/kernel";
 
 const INDEX_SCHEMA_VERSION = 2;
@@ -52,6 +52,14 @@ interface KnowledgeIndexEnvelope {
 interface KnowledgeSearchOptions {
   limit?: number;
   fuzzy?: boolean;
+}
+
+interface BuiltKnowledgeIndex {
+  searchIndex: MiniSearch<KnowledgeDocument>;
+  fileDigests: Record<string, string>;
+  fileCount: number;
+  skippedFiles: number;
+  indexedBytes: number;
 }
 
 function sha256(value: string | Uint8Array): string {
@@ -179,13 +187,35 @@ async function regularWorktreeFile(projectRoot: string, relativePath: string) {
   return undefined;
 }
 
-async function sourceStateDigest(projectRoot: string, fileDigests: Record<string, string>): Promise<string> {
+async function sourceStateDigest(
+  projectRoot: string,
+  fileDigests: Record<string, string>,
+  useStoredDigests = false
+): Promise<string> {
   const status = git(projectRoot, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   const listing: string[] = [];
+  let totalBytes = 0;
   for (const file of Object.keys(fileDigests).sort()) {
     try {
+      const absolutePath = path.resolve(projectRoot, file);
+      if (!absolutePath.startsWith(`${projectRoot}${path.sep}`)) {
+        listing.push(`${file}:unsafe-path`);
+        continue;
+      }
       const details = await regularWorktreeFile(projectRoot, file);
-      listing.push(details ? `${file}:${details.size}:${details.mtimeMs}` : `${file}:missing-or-unsafe`);
+      if (!details) {
+        listing.push(`${file}:missing-or-unsafe`);
+        continue;
+      }
+      if (details.size > MAX_FILE_BYTES || totalBytes + details.size > MAX_TOTAL_BYTES) {
+        listing.push(`${file}:size-limit`);
+        continue;
+      }
+      totalBytes += details.size;
+      const contentDigest = useStoredDigests
+        ? fileDigests[file]
+        : sha256(await readFile(absolutePath));
+      listing.push(`${file}:${contentDigest ?? "missing-digest"}`);
     } catch {
       listing.push(`${file}:missing`);
     }
@@ -193,19 +223,19 @@ async function sourceStateDigest(projectRoot: string, fileDigests: Record<string
   return sha256(`${git(projectRoot, ["rev-parse", "HEAD"]).trim()}\n${status}\n${listing.join("\n")}`);
 }
 
-export async function indexProjectKnowledge(projectRootInput: string, options: { includeUntracked?: boolean } = {}) {
-  const projectRoot = path.resolve(projectRootInput);
-  const indexPath = await assertKnowledgeCacheAllowed(projectRoot);
+async function buildKnowledgeIndex(projectRoot: string, includeUntracked: boolean): Promise<BuiltKnowledgeIndex> {
   const tracked = git(projectRoot, ["ls-files", "-z"]).split("\0").filter(Boolean);
-  const untracked = options.includeUntracked ? git(projectRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean) : [];
+  const untracked = includeUntracked
+    ? git(projectRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)
+    : [];
   const sourceFiles = [...new Set([...tracked, ...untracked])].filter(eligible).sort();
-  const mini = miniSearch();
+  const searchIndex = miniSearch();
   const fileDigests: Record<string, string> = {};
   let totalBytes = 0;
   let skippedFiles = 0;
-  let indexedFiles = 0;
+  let fileCount = 0;
   for (const relativePath of sourceFiles) {
-    if (indexedFiles >= MAX_FILES) { skippedFiles += sourceFiles.length - indexedFiles; break; }
+    if (fileCount >= MAX_FILES) { skippedFiles += sourceFiles.length - fileCount; break; }
     const absolutePath = path.resolve(projectRoot, relativePath);
     if (!absolutePath.startsWith(`${projectRoot}${path.sep}`)) { skippedFiles += 1; continue; }
     try {
@@ -216,16 +246,69 @@ export async function indexProjectKnowledge(projectRootInput: string, options: {
       if (text.includes("\u0000")) { skippedFiles += 1; continue; }
       const documents = createDocuments(relativePath.replaceAll("\\", "/"), text);
       if (documents.length === 0) { skippedFiles += 1; continue; }
-      mini.addAll(documents);
+      searchIndex.addAll(documents);
       fileDigests[relativePath.replaceAll("\\", "/")] = sha256(bytes);
       totalBytes += details.size;
-      indexedFiles += 1;
+      fileCount += 1;
     } catch {
       skippedFiles += 1;
     }
   }
-  if (indexedFiles === 0) throw new Error("No eligible tracked source or documentation files were available to index.");
-  const serialized = mini.toJSON();
+  if (fileCount === 0) throw new Error("No eligible tracked source or documentation files were available to index.");
+  return { searchIndex, fileDigests, fileCount, skippedFiles, indexedBytes: totalBytes };
+}
+
+function uniqueSourceResults<T extends { path: string }>(results: T[], limit: number): T[] {
+  const unique: T[] = [];
+  const seenPaths = new Set<string>();
+  for (const result of results) {
+    if (seenPaths.has(result.path)) continue;
+    seenPaths.add(result.path);
+    unique.push(result);
+    if (unique.length >= limit) break;
+  }
+  return unique;
+}
+
+function rankedKnowledgeResults(
+  searchIndex: MiniSearch<KnowledgeDocument>,
+  query: string,
+  options: KnowledgeSearchOptions
+): Array<SearchResult & KnowledgeDocument & { id: string; score: number }> {
+  return searchIndex.search(query, {
+    combineWith: "OR",
+    prefix: true,
+    ...(options.fuzzy ? { fuzzy: 0.2 } : {})
+  }) as Array<SearchResult & KnowledgeDocument & { id: string; score: number }>;
+}
+
+function assertValidKnowledgeQuery(query: string, options: KnowledgeSearchOptions): number {
+  if (!query.trim()) throw new Error("A non-empty knowledge search query is required.");
+  const limit = options.limit ?? 8;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Knowledge search limit must be an integer from 1 to 50.");
+  return limit;
+}
+
+function toKnowledgeHits(results: ReturnType<typeof rankedKnowledgeResults>, limit: number) {
+  return uniqueSourceResults(results, limit).map((result) => ({
+    id: result.id,
+    path: result.path,
+    startLine: result.startLine,
+    endLine: result.endLine,
+    citation: `${result.path}:${result.startLine}-${result.endLine}`,
+    title: result.title,
+    section: result.section,
+    authority: result.authority,
+    score: result.score,
+    excerpt: result.content
+  }));
+}
+
+export async function indexProjectKnowledge(projectRootInput: string, options: { includeUntracked?: boolean } = {}) {
+  const projectRoot = path.resolve(projectRootInput);
+  const indexPath = await assertKnowledgeCacheAllowed(projectRoot);
+  const built = await buildKnowledgeIndex(projectRoot, Boolean(options.includeUntracked));
+  const serialized = built.searchIndex.toJSON();
   const index: StoredKnowledgeIndex = {
     schemaVersion: 1,
     builderVersion: INDEX_SCHEMA_VERSION,
@@ -233,11 +316,11 @@ export async function indexProjectKnowledge(projectRootInput: string, options: {
     branch: git(projectRoot, ["branch", "--show-current"]).trim() || "detached",
     commit: git(projectRoot, ["rev-parse", "HEAD"]).trim(),
     trackedFilesOnly: !options.includeUntracked,
-    fileCount: indexedFiles,
-    chunkCount: mini.documentCount,
-    skippedFiles,
-    sourceStateDigest: await sourceStateDigest(projectRoot, fileDigests),
-    fileDigests,
+    fileCount: built.fileCount,
+    chunkCount: built.searchIndex.documentCount,
+    skippedFiles: built.skippedFiles,
+    sourceStateDigest: await sourceStateDigest(projectRoot, built.fileDigests, true),
+    fileDigests: built.fileDigests,
     serializedIndex: JSON.stringify(serialized)
   };
   const payload = JSON.stringify(index);
@@ -254,7 +337,34 @@ export async function indexProjectKnowledge(projectRootInput: string, options: {
     files: index.fileCount,
     chunks: index.chunkCount,
     skippedFiles: index.skippedFiles,
-    indexedBytes: totalBytes
+    indexedBytes: built.indexedBytes
+  };
+}
+
+/** Build a bounded, read-only knowledge search session without creating the persistent `.flower/cache` index. */
+export async function createProjectKnowledgeSearchSession(projectRootInput: string) {
+  const projectRoot = path.resolve(projectRootInput);
+  const rootStat = await lstat(projectRoot);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("The project root must be a regular directory.");
+  const flowerRoot = path.join(projectRoot, ".flower");
+  const flowerStat = await lstat(flowerRoot);
+  if (!flowerStat.isDirectory() || flowerStat.isSymbolicLink()) throw new Error(".flower must be a regular directory.");
+  await readFile(path.join(flowerRoot, "project.json"), "utf8");
+  await readFile(path.join(flowerRoot, "ownership.json"), "utf8");
+  const built = await buildKnowledgeIndex(projectRoot, false);
+  const branch = git(projectRoot, ["branch", "--show-current"]).trim() || "detached";
+  const commit = git(projectRoot, ["rev-parse", "HEAD"]).trim();
+  return {
+    branch,
+    commit,
+    files: built.fileCount,
+    chunks: built.searchIndex.documentCount,
+    skippedFiles: built.skippedFiles,
+    indexedBytes: built.indexedBytes,
+    search(query: string, options: KnowledgeSearchOptions = {}) {
+      const limit = assertValidKnowledgeQuery(query, options);
+      return { query, hits: toKnowledgeHits(rankedKnowledgeResults(built.searchIndex, query, options), limit) };
+    }
   };
 }
 
@@ -270,20 +380,14 @@ async function loadStoredIndex(projectRoot: string): Promise<StoredKnowledgeInde
 
 export async function searchProjectKnowledge(projectRootInput: string, query: string, options: KnowledgeSearchOptions = {}) {
   const projectRoot = path.resolve(projectRootInput);
-  if (!query.trim()) throw new Error("A non-empty knowledge search query is required.");
-  const limit = options.limit ?? 8;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Knowledge search limit must be an integer from 1 to 50.");
+  const limit = assertValidKnowledgeQuery(query, options);
   const index = await loadStoredIndex(projectRoot);
   const mini = MiniSearch.loadJSON<KnowledgeDocument>(index.serializedIndex, {
     fields: ["title", "path", "section", "content"],
     storeFields: ["path", "title", "section", "content", "startLine", "endLine", "authority"],
     tokenize: codeAwareTokenize
   });
-  const results = mini.search(query, {
-    combineWith: "OR",
-    prefix: true,
-    ...(options.fuzzy ? { fuzzy: 0.2 } : {})
-  });
+  const results = rankedKnowledgeResults(mini, query, options);
   const currentStateDigest = await sourceStateDigest(projectRoot, index.fileDigests);
   return {
     query,
@@ -291,17 +395,6 @@ export async function searchProjectKnowledge(projectRootInput: string, query: st
     indexedCommit: index.commit,
     indexedAt: index.indexedAt,
     stale: currentStateDigest !== index.sourceStateDigest,
-    hits: results.slice(0, limit).map((result) => ({
-      id: result.id,
-      path: result.path,
-      startLine: result.startLine,
-      endLine: result.endLine,
-      citation: `${result.path}:${result.startLine}-${result.endLine}`,
-      title: result.title,
-      section: result.section,
-      authority: result.authority,
-      score: result.score,
-      excerpt: result.content
-    }))
+    hits: toKnowledgeHits(results, limit)
   };
 }

@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sha256, type ReleasePackageManifest } from "../packages/kernel/src/index.js";
+import { createProjectKnowledgeSearchSession } from "../packages/cli/src/knowledge.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const cli = path.join(root, "packages", "cli", "dist", "index.js");
@@ -476,7 +477,7 @@ describe("flower CLI", () => {
     expect(project.project.name).toBe("Created App");
   });
 
-  it("indexes tracked project knowledge locally and returns cited, freshness-aware results", () => {
+  it("indexes tracked project knowledge locally and returns cited, freshness-aware results", async () => {
     const target = path.join(temporaryDirectory(), "knowledge-project");
     expect(run("init", target, "--name", "Knowledge Project", "--skip-install", "--git").status).toBe(0);
     const notesPath = path.join(target, "docs", "agent-notes.md");
@@ -485,6 +486,13 @@ describe("flower CLI", () => {
     const auditPath = path.join(target, "design", "current-build-audit.md");
     mkdirSync(path.dirname(auditPath), { recursive: true });
     writeFileSync(auditPath, "# Seed bell transfer audit\n\nA seed bell save write failure leaves the object in place and shows a retry prompt.\n");
+    const longReferencePath = path.join(target, "docs", "large-reference.md");
+    const longReference = Array.from({ length: 100 }, (_, index) =>
+      index === 8 || index === 70
+        ? "The immutable regional certificate verifies deployment."
+        : `Supporting context line ${index + 1}.`
+    ).join("\n");
+    writeFileSync(longReferencePath, `# Large reference\n\n${longReference}\n`);
     const symbolSources = [
       ["src/account.ts", "export function getUserProfile(): string {\n  return \"ready\";\n}\n"],
       ["src/account.py", "def get_user_profile():\n    return \"ready\"\n"],
@@ -501,6 +509,12 @@ describe("flower CLI", () => {
     expect(add.status).toBe(0);
     const commit = spawnSync("git", ["-C", target, "-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture"], { encoding: "utf8" });
     expect(commit.status).toBe(0);
+
+    const inMemory = await createProjectKnowledgeSearchSession(target);
+    expect(inMemory.files).toBeGreaterThan(0);
+    expect(inMemory.chunks).toBeGreaterThan(0);
+    expect(inMemory.search("immutable regional artifact attestations").hits[0]?.excerpt).toContain("immutable regional artifact attestations");
+    expect(existsSync(path.join(target, ".flower", "cache"))).toBe(false);
 
     const indexed = run("knowledge", "index", "--project", target, "--json");
     expect(indexed.status).toBe(0);
@@ -533,11 +547,30 @@ describe("flower CLI", () => {
     for (const [relativePath] of symbolSources) {
       expect(symbolHits.get(relativePath)).toMatch(new RegExp(`^${relativePath.replaceAll("/", "\\/")}:\\d+-\\d+$`));
     }
+    const diverse = run("knowledge", "search", "--project", target, "--query", "immutable regional certificate deployment", "--limit", "50", "--json");
+    expect(diverse.status).toBe(0);
+    const diverseHits = (JSON.parse(diverse.stdout) as { hits: Array<{ path: string }> }).hits;
+    expect(diverseHits.some((hit) => hit.path === "docs/large-reference.md")).toBe(true);
+    expect(new Set(diverseHits.map((hit) => hit.path)).size).toBe(diverseHits.length);
 
     writeFileSync(notesPath, "# Release evidence\n\nThe deployment now uses a signed regional artifact attestation and staged rollback window.\n");
     const stale = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
     expect(stale.status).toBe(0);
     expect(JSON.parse(stale.stdout)).toEqual(expect.objectContaining({ stale: true }));
+
+    const fixedMtime = new Date("2020-01-01T00:00:00.000Z");
+    utimesSync(notesPath, fixedMtime, fixedMtime);
+    const reindexed = run("knowledge", "index", "--project", target, "--json");
+    expect(reindexed.status).toBe(0);
+    const indexedMtime = statSync(notesPath).mtimeMs;
+    const sameLengthEdit = readFileSync(notesPath, "utf8").replace("regional", "terminal");
+    expect(sameLengthEdit).not.toBe(readFileSync(notesPath, "utf8"));
+    writeFileSync(notesPath, sameLengthEdit);
+    utimesSync(notesPath, fixedMtime, fixedMtime);
+    expect(statSync(notesPath).mtimeMs).toBe(indexedMtime);
+    const sameMetadataStale = run("knowledge", "search", "--project", target, "--query", "signed terminal artifact attestation", "--json");
+    expect(sameMetadataStale.status).toBe(0);
+    expect(JSON.parse(sameMetadataStale.stdout)).toEqual(expect.objectContaining({ stale: true }));
   });
 
   it("refuses a non-empty initialization target without changing it", () => {
@@ -548,6 +581,18 @@ describe("flower CLI", () => {
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({ code: "init.targetNotEmpty" }));
     expect(readFileSync(sentinel, "utf8")).toBe("keep\n");
+  });
+
+  it("reports language-service availability without making optional servers a project failure", () => {
+    const result = run("code-intelligence", "check", "--project", ".", "--json");
+    expect(result.status).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      command: string;
+      services: Array<{ id: string; status: string; detail: string }>;
+    };
+    expect(report.command).toBe("code-intelligence-check");
+    expect(report.services.map(({ id }) => id)).toEqual(["typescript", "python", "rust", "csharp"]);
+    expect(report.services.every(({ status, detail }) => ["available", "missing"].includes(status) && detail.length > 0)).toBe(true);
   });
 
   it("rejects unknown initialization options", () => {

@@ -74,6 +74,7 @@ import {
 } from "@amher/kernel";
 import { loadAgentAdapterAdoptionContext, loadAgentAdapterCliContext, validateProjectAgentAdapters } from "./agent-adapters.js";
 import { indexProjectKnowledge, searchProjectKnowledge } from "./knowledge.js";
+import { inspectCodeIntelligence } from "./code-intelligence.js";
 
 const EXIT = {
   success: 0,
@@ -938,6 +939,7 @@ function printHelp(): void {
   process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
   process.stdout.write("  flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
   process.stdout.write("  flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+  process.stdout.write("  flower code-intelligence check [--project <path>] [--json]\n");
   process.stdout.write("  flower templates [--json]\n");
   process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
   process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
@@ -1182,6 +1184,29 @@ async function main(): Promise<number> {
       else process.stderr.write(`${error instanceof Error ? error.message : "Project knowledge operation failed"}\n`);
       return EXIT.failure;
     }
+  }
+
+  if (args.command === "code-intelligence") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    if (
+      args.target !== "check" ||
+      unsupportedValueOptions(args, ["project"]).length > 0 ||
+      args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install ||
+      args.includeUntracked || args.fuzzy
+    ) {
+      process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n");
+      return EXIT.invalidArguments;
+    }
+    const report = inspectCodeIntelligence(projectRoot);
+    if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    else {
+      process.stdout.write(`Code-intelligence services: ${report.available} available, ${report.missing} missing.\n`);
+      report.services.forEach(({ language, service, status, detail }) => {
+        process.stdout.write(`- ${language}: ${status} — ${service}. ${detail}\n`);
+      });
+      process.stdout.write("Missing language servers are informational; native build and test tooling may still be available.\n");
+    }
+    return EXIT.success;
   }
 
   if (args.command === "skills") {

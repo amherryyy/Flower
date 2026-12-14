@@ -80,6 +80,13 @@ ADR 0051 makes private local distribution the active packaging policy. The curre
 - Focused adoption, application, inspection, and manifest tests pass (20 tests); typecheck, Flower validation, and the offline security baseline pass. The full local suite is 209/252: 43 CLI-subprocess tests cannot start in this Windows environment; the earlier hosted M1 matrix remains valid for its checkpoint but does not verify this new M6 change. Live vulnerability database coverage remains unavailable in the local security command.
 - Practical benefit measured in this slice: a package-manager-free Godot starter now completes adoption, installs the skills idempotently, validates its Flower metadata, and receives a truthful toolchain-blocked warning. Actual Mito adoption and PPTy adoption remain pending the specific project blockers above.
 
+## Retrieval integrity and code-intelligence diagnostics — 2026-12-14
+
+- The local knowledge index now verifies the current bytes of each bounded indexed source against its stored SHA-256 during freshness checks. It returns at most one citation per source path so repeated chunks cannot consume the result list. A read-only in-memory session reuses the production chunking, tokenization, ranking, and limits for reproducible evaluation without creating the local index cache.
+- The frozen initial held-out probe contains 24 questions (19 paraphrases, 5 unsupported) over a 350-file, 1,027-chunk tracked corpus. Source-diverse search improved target-source hit@5 from 7/19 (0.368) to 8/19 (0.421) and MRR@5 from 0.234 to 0.252. All five unsupported questions still return results; labels are provisional and identify one intended source rather than every relevant source. This is a small diagnostic improvement, not semantic retrieval, calibrated confidence, or safe abstention.
+- `flower code-intelligence check` reports whether the project TypeScript service and optional Pyright, rust-analyzer, and Roslyn servers are available. It does not install tools or claim semantic navigation when a server is missing. Current Windows evidence found TypeScript 6.0.3 available and the other three servers absent.
+- The existing native Codex code tracer, project investigator, retrieval analyst, test debugger, reviewer, and security reviewer remain the specialist set; this work adds no agent runtime or overlapping agent profile. A semantic embedding trial remains deferred: no embedding runtime or model is cached in this environment, and this checkpoint contains no model download or permanent dependency.
+
 ## Review triggers
 
 Review this direction after Mito or PPTy adoption becomes possible, or when repeated project use demonstrates a capability gap beyond the current native skills, diagnostics, and digest-protected adoption flow.

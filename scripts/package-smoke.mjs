@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 
 const repositoryRoot = path.resolve(import.meta.dirname, "..");
@@ -224,13 +225,19 @@ try {
       JSON.stringify({ queryId: "unsupported", retrievedSourceIds: [] })
     ].join("\n") + "\n")
   ]);
-  const retrievalReport = JSON.parse(run(process.execPath, [
-    installedRetrievalEvaluator,
+  const retrievalArguments = [
     "--gold", retrievalGold,
     "--run", retrievalCurrent,
     "--baseline", retrievalBaseline,
     "--k", "1",
     "--json"
+  ];
+  const retrievalEvaluatorUrl = pathToFileURL(installedRetrievalEvaluator).href;
+  const retrievalEvaluatorInvocation = `import { main } from ${JSON.stringify(retrievalEvaluatorUrl)}; process.exitCode = await main(${JSON.stringify(retrievalArguments)});`;
+  const retrievalReport = JSON.parse(run(process.execPath, [
+    "--input-type=module",
+    "--eval",
+    retrievalEvaluatorInvocation
   ], pythonProjectDirectory));
   if (
     retrievalReport.candidate.overall.recallAtK !== 1 ||
