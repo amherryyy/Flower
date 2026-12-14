@@ -179,6 +179,7 @@ try {
   const installedProjectKnowledge = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-project-knowledge", "SKILL.md"), "utf8");
   const installedRetrievalEvaluation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "SKILL.md"), "utf8");
   const installedCodeIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-code-intelligence", "SKILL.md"), "utf8");
+  const installedSecurityReview = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-security-review", "SKILL.md"), "utf8");
   const installedRetrievalEvaluator = path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "scripts", "evaluate-retrieval.mjs");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
   const expectedSkillIds = [
@@ -188,6 +189,7 @@ try {
     "flower-test-and-verify",
     "flower-evaluate-retrieval",
     "flower-code-intelligence",
+    "flower-security-review",
     "flower-understand-project"
   ].sort();
   if (
@@ -198,6 +200,8 @@ try {
     !installedRetrievalEvaluation.includes("recall@k") ||
     !installedRetrievalEvaluation.includes("negative questions") ||
     !installedCodeIntelligence.includes("Trace Code Behavior") ||
+    !installedSecurityReview.includes("Review Application Security") ||
+    !installedSecurityReview.includes("exploit path") ||
     !installedProjectKnowledge.includes("flower knowledge search") ||
     JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
   ) {

@@ -18,7 +18,8 @@ const newSkillRoots = [
   ["flower/test-and-verify", path.resolve("agentic/skills/test-and-verify")],
   ["flower/evaluate-retrieval", path.resolve("agentic/skills/evaluate-retrieval")],
   ["flower/project-knowledge", path.resolve("agentic/skills/project-knowledge")],
-  ["flower/code-intelligence", path.resolve("agentic/skills/code-intelligence")]
+  ["flower/code-intelligence", path.resolve("agentic/skills/code-intelligence")],
+  ["flower/security-review", path.resolve("agentic/skills/security-review")]
 ] as const;
 
 afterEach(async () => {
@@ -47,6 +48,7 @@ describe("bounded agent skill packages", () => {
       "0.2.0-preview.0",
       "codex"
     );
+    const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
 
     expect(skill.manifest.id).toBe("flower/code-intelligence");
     expect(skill.manifest.capabilities.writes).toEqual([]);
@@ -54,6 +56,28 @@ describe("bounded agent skill packages", () => {
     expect(skill.manifest.capabilities.externalEffects).toEqual([]);
     expect(skill.manifest.capabilities.approvals).toEqual([]);
     expect(skill.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(instructions).toContain("Pyright");
+    expect(instructions).toContain("rust-analyzer");
+    expect(instructions).toContain("Roslyn Language Server");
+    expect(instructions).toContain("declared language, framework, and SDK versions");
+  });
+
+  it("keeps security review bounded, read-only, and evidence-based", async () => {
+    const skill = await loadAndVerifyAgentSkill(
+      path.resolve("agentic/skills/security-review"),
+      await schema(),
+      "0.2.0-preview.0",
+      "codex"
+    );
+    const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
+
+    expect(skill.manifest.id).toBe("flower/security-review");
+    expect(skill.manifest.capabilities.writes).toEqual([]);
+    expect(skill.manifest.capabilities.network).toBe(false);
+    expect(skill.manifest.capabilities.externalEffects).toEqual([]);
+    expect(skill.manifest.capabilities.approvals).toEqual([]);
+    expect(instructions).toContain("A missing test alone is not proof");
+    expect(instructions).toContain("exploit path");
   });
 
   it("loads the bundled inspect-only project understanding skill", async () => {

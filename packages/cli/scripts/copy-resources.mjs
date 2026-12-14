@@ -27,7 +27,8 @@ const codexSkills = [
   ["test-and-verify", "flower-test-and-verify", "Choose and run relevant checks, then report their evidence."],
   ["evaluate-retrieval", "flower-evaluate-retrieval", "Measure an existing search or RAG pipeline with source-grounded queries."],
   ["project-knowledge", "flower-project-knowledge", "Retrieve source-grounded project facts with file references."],
-  ["code-intelligence", "flower-code-intelligence", "Trace a concrete code path through implementation, callers, tests, and configuration."]
+  ["code-intelligence", "flower-code-intelligence", "Trace a concrete code path through implementation, callers, tests, and configuration."],
+  ["security-review", "flower-security-review", "Review bounded code paths for actionable, source-verified security defects."]
 ];
 
 function safeSkillPath(value) {

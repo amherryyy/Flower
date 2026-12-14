@@ -5,7 +5,7 @@ import path from "node:path";
 import MiniSearch from "minisearch";
 import { classifyPath, type OwnershipManifest } from "@amher/kernel";
 
-const INDEX_SCHEMA_VERSION = 1;
+const INDEX_SCHEMA_VERSION = 2;
 const MAX_FILES = 2_000;
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_TOTAL_BYTES = 80 * 1024 * 1024;
@@ -30,7 +30,7 @@ interface KnowledgeDocument {
 
 interface StoredKnowledgeIndex {
   schemaVersion: 1;
-  builderVersion: 1;
+  builderVersion: 2;
   indexedAt: string;
   branch: string;
   commit: string;
@@ -71,12 +71,21 @@ function miniSearch(): MiniSearch<KnowledgeDocument> {
   return new MiniSearch<KnowledgeDocument>({
     fields: ["title", "path", "section", "content"],
     storeFields: ["path", "title", "section", "content", "startLine", "endLine", "authority"],
+    tokenize: codeAwareTokenize,
     searchOptions: {
       boost: { title: 3, path: 2, section: 1.5 },
       combineWith: "OR",
       prefix: true
     }
   });
+}
+
+function codeAwareTokenize(value: string): string[] {
+  return value
+    .replace(/([\p{Ll}\d])([\p{Lu}])/gu, "$1 $2")
+    .replace(/([\p{Lu}])([\p{Lu}][\p{Ll}])/gu, "$1 $2")
+    .split(/[\n\r\p{Z}\p{P}]+/u)
+    .filter(Boolean);
 }
 
 function authorityFor(relativePath: string): string {
@@ -267,7 +276,8 @@ export async function searchProjectKnowledge(projectRootInput: string, query: st
   const index = await loadStoredIndex(projectRoot);
   const mini = MiniSearch.loadJSON<KnowledgeDocument>(index.serializedIndex, {
     fields: ["title", "path", "section", "content"],
-    storeFields: ["path", "title", "section", "content", "startLine", "endLine", "authority"]
+    storeFields: ["path", "title", "section", "content", "startLine", "endLine", "authority"],
+    tokenize: codeAwareTokenize
   });
   const results = mini.search(query, {
     combineWith: "OR",

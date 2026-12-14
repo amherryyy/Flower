@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/security-review",
+  "version": "1.0.0",
+  "purpose": "Review bounded code paths for actionable security defects verified against source and tests.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 3150,
+      "digest": "sha256:93c13a3442ba87e1d006dfea606c534b83bb9f4de82748d81f6d1cea3baec64e"
+    }
+  ]
+}

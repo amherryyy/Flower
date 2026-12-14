@@ -485,6 +485,17 @@ describe("flower CLI", () => {
     const auditPath = path.join(target, "design", "current-build-audit.md");
     mkdirSync(path.dirname(auditPath), { recursive: true });
     writeFileSync(auditPath, "# Seed bell transfer audit\n\nA seed bell save write failure leaves the object in place and shows a retry prompt.\n");
+    const symbolSources = [
+      ["src/account.ts", "export function getUserProfile(): string {\n  return \"ready\";\n}\n"],
+      ["src/account.py", "def get_user_profile():\n    return \"ready\"\n"],
+      ["src/account.rs", "fn get_user_profile() -> &'static str {\n    \"ready\"\n}\n"],
+      ["src/Account.cs", "public class Account {\n    public static string GetUserProfile() => \"ready\";\n}\n"]
+    ] as const;
+    for (const [relativePath, source] of symbolSources) {
+      const sourcePath = path.join(target, relativePath);
+      mkdirSync(path.dirname(sourcePath), { recursive: true });
+      writeFileSync(sourcePath, source);
+    }
     writeFileSync(path.join(target, "seed_bell_test.gd"), "func test_seed_bell_save_retry() -> void:\n\tassert_true(true)\n\t# seed bell save write failure leaves the object in place\n");
     const add = spawnSync("git", ["-C", target, "add", "-A"], { encoding: "utf8" });
     expect(add.status).toBe(0);
@@ -497,6 +508,8 @@ describe("flower CLI", () => {
     expect(indexResult.files).toBeGreaterThan(0);
     expect(indexResult.chunks).toBeGreaterThan(0);
     expect(indexResult.trackedFilesOnly).toBe(true);
+    const storedIndex = JSON.parse(readFileSync(path.join(target, ".flower/cache/knowledge-index.json"), "utf8")) as { index: { builderVersion: number } };
+    expect(storedIndex.index.builderVersion).toBe(2);
 
     const searched = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
     expect(searched.status).toBe(0);
@@ -512,6 +525,14 @@ describe("flower CLI", () => {
       expect.objectContaining({ path: "design/current-build-audit.md", authority: "verification record" }),
       expect.objectContaining({ path: "seed_bell_test.gd", authority: "behavior evidence" })
     ]));
+
+    const codeSymbols = run("knowledge", "search", "--project", target, "--query", "user profile", "--limit", "50", "--json");
+    expect(codeSymbols.status).toBe(0);
+    const codeResults = JSON.parse(codeSymbols.stdout) as { hits: Array<{ path: string; citation: string }> };
+    const symbolHits = new Map(codeResults.hits.map((hit) => [hit.path, hit.citation]));
+    for (const [relativePath] of symbolSources) {
+      expect(symbolHits.get(relativePath)).toMatch(new RegExp(`^${relativePath.replaceAll("/", "\\/")}:\\d+-\\d+$`));
+    }
 
     writeFileSync(notesPath, "# Release evidence\n\nThe deployment now uses a signed regional artifact attestation and staged rollback window.\n");
     const stale = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
