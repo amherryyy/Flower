@@ -1,6 +1,6 @@
 # M6 capability readiness audit
 
-**Status:** implementation and local verification complete; hosted cross-platform verification remains pending.
+**Status:** implementation and local plus hosted verification complete. The M6 workflow journal remains open because this adapter exposes no workflow resume/execute command and the original invocation inputs are not stored in a supported recoverable form.
 
 ## Delivered in scope
 
@@ -30,7 +30,9 @@ Local verification evidence:
 - The initial sandboxed test run was blocked by Windows `spawn EPERM`. Re-running with the approved elevated process mode passed the full suite: 284/284 tests across 46 files. The workstation security policy was not changed.
 - No `lint` script is configured, so the CI `--if-present` lint step is skipped.
 - `npm run package:smoke` passed with elevated process permission: it installed the packed CLI, applied a module, transactionally updated a disposable fixture, and initialized, verified, and ran the Python, Rust, and C# templates.
-- Hosted Windows, Ubuntu, and macOS results are still pending. The approved branch and PR were published, but GitHub currently reports no workflow run or check status for the M6 commit.
+- Hosted CI run `49521575861` completed successfully on the published M6 head. PostgreSQL certification and Verify jobs on Ubuntu, Windows, and macOS all passed, including build, security policy, typecheck, test, fixture validation, and packed CLI smoke. Ubuntu dependency audit passed; Windows and macOS correctly skipped that Linux-only step.
+- Generated verification run `49521575624` also completed successfully on the same commit.
+- Workflow-record reconciliation remains blocked by the current supported interface: `flower workflow` exposes `select` only, while the persisted M6 journal is running at step 3 (implementation pending). The kernel executor requires the original digest-bound workflow inputs, and no supported CLI resume/execute path exists to continue it. The journal was left intact instead of being manually advanced; the passing checks are recorded here and on PR #38.
 
 The benchmark report now omits per-query source paths. Its aggregate output retains hit rate, MRR, unsupported false-hit rate, corpus size, and latency without exposing project-relative paths.
 
@@ -40,3 +42,4 @@ The benchmark report now omits per-query source paths. Its aggregate output reta
 - TypeScript navigation is semantic within the configured TypeScript project. Other language services are currently availability checks only.
 - External benchmarks may be incomplete when a checkout is inaccessible or its owner-owned worktree cannot be safely indexed. No project-specific content is copied into Flower.
 - This audit does not claim a complete vulnerability audit; the existing live dependency audit remains dependent on authorized network availability.
+
