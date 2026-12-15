@@ -20,6 +20,12 @@ function temporaryDirectory(): string {
   return directory;
 }
 
+function temporaryWorkspaceDirectory(prefix: string): string {
+  const directory = mkdtempSync(path.join(root, prefix));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
 function run(...args: string[]) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: root,
@@ -593,6 +599,65 @@ describe("flower CLI", () => {
     expect(report.command).toBe("code-intelligence-check");
     expect(report.services.map(({ id }) => id)).toEqual(["typescript", "python", "rust", "csharp"]);
     expect(report.services.every(({ status, detail }) => ["available", "missing"].includes(status) && detail.length > 0)).toBe(true);
+  });
+
+  it("lists authoritative technical sources with their version selectors", () => {
+    const result = run("knowledge", "sources", "--language", "typescript", "--json");
+    expect(result.status).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      command: string;
+      language?: string;
+      count: number;
+      sources: Array<{ language: string; authority: string; versionSource: string; versionPolicy: string }>;
+    };
+    expect(report.command).toBe("knowledge-sources");
+    expect(report.language).toBe("typescript");
+    expect(report.count).toBeGreaterThan(0);
+    expect(report.sources.every((source) => source.language === "typescript" && source.authority === "official" && source.versionSource.length > 0 && source.versionPolicy.length > 0)).toBe(true);
+  });
+
+  it("returns a truthful error for an unknown technical-source language", () => {
+    const result = run("knowledge", "sources", "--language", "go", "--json");
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({
+      command: "knowledge-sources",
+      state: "error",
+      code: "knowledge.languageUnsupported",
+      message: expect.stringContaining("Supported languages: typescript, python, rust, csharp")
+    }));
+  });
+
+  it("locates TypeScript definitions and references through the CLI", () => {
+    const target = temporaryWorkspaceDirectory(".flower-cli-code-intelligence-");
+    mkdirSync(path.join(target, "src"), { recursive: true });
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({ name: "cli-code-intelligence-fixture" }));
+    writeFileSync(path.join(target, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { target: "ES2022", module: "commonjs", moduleResolution: "node", strict: true },
+      include: ["src/**/*.ts"]
+    }));
+    writeFileSync(path.join(target, "src", "value.ts"), "export function readValue(): number { return 7; }\n");
+    writeFileSync(path.join(target, "src", "index.ts"), "import { readValue } from \"./value\";\nexport const value = readValue();\n");
+
+    const definition = run("code-intelligence", "locate", "--project", target, "--file", "src/index.ts", "--line", "2", "--character", "22", "--json");
+    expect(definition.status).toBe(0);
+    expect(JSON.parse(definition.stdout)).toEqual(expect.objectContaining({
+      command: "code-intelligence-navigate",
+      action: "definition",
+      status: "found",
+      symbol: "readValue",
+      locations: [expect.objectContaining({ file: "src/value.ts", line: 1, name: "readValue" })]
+    }));
+
+    const references = run("code-intelligence", "locate", "--project", target, "--file", "src/index.ts", "--line", "2", "--character", "22", "--references", "--json");
+    expect(references.status).toBe(0);
+    expect(JSON.parse(references.stdout)).toEqual(expect.objectContaining({
+      action: "references",
+      status: "found",
+      locations: expect.arrayContaining([
+        expect.objectContaining({ file: "src/value.ts", isDefinition: true }),
+        expect.objectContaining({ file: "src/index.ts", line: 2, isDefinition: false })
+      ])
+    }));
   });
 
   it("rejects unknown initialization options", () => {

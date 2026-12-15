@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import MiniSearch, { type SearchResult } from "minisearch";
@@ -69,7 +69,7 @@ function sha256(value: string | Uint8Array): string {
 function git(root: string, args: string[]): string {
   const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true });
   if (result.error || result.status !== 0) {
-    const detail = result.stderr.trim() || result.error?.message || `exit ${result.status}`;
+    const detail = result.stderr?.trim() || result.error?.message || `exit ${result.status}`;
     throw new Error(`Could not read the local Git worktree (${detail}).`);
   }
   return result.stdout;
@@ -175,6 +175,7 @@ function eligible(relativePath: string): boolean {
 }
 
 async function regularWorktreeFile(projectRoot: string, relativePath: string) {
+  const realProjectRoot = await realpath(projectRoot);
   const parts = relativePath.replaceAll("\\", "/").split("/");
   let current = projectRoot;
   for (const [index, part] of parts.entries()) {
@@ -182,7 +183,13 @@ async function regularWorktreeFile(projectRoot: string, relativePath: string) {
     const details = await lstat(current);
     if (details.isSymbolicLink()) return undefined;
     if (index < parts.length - 1 && !details.isDirectory()) return undefined;
-    if (index === parts.length - 1) return details.isFile() ? details : undefined;
+    if (index === parts.length - 1) {
+      if (!details.isFile()) return undefined;
+      const realFilePath = await realpath(current);
+      const relativeRealPath = path.relative(realProjectRoot, realFilePath);
+      if (!relativeRealPath || relativeRealPath === ".." || relativeRealPath.startsWith(`..${path.sep}`) || path.isAbsolute(relativeRealPath)) return undefined;
+      return details;
+    }
   }
   return undefined;
 }
@@ -223,12 +230,30 @@ async function sourceStateDigest(
   return sha256(`${git(projectRoot, ["rev-parse", "HEAD"]).trim()}\n${status}\n${listing.join("\n")}`);
 }
 
-async function buildKnowledgeIndex(projectRoot: string, includeUntracked: boolean): Promise<BuiltKnowledgeIndex> {
+function explicitRelativePaths(paths: readonly string[]): string[] {
+  return [...new Set(paths.map((input) => {
+    if (typeof input !== "string") throw new Error("Explicit knowledge paths must be relative file paths.");
+    const normalized = input.replaceAll("\\", "/");
+    const parts = normalized.split("/");
+    if (!normalized || normalized !== normalized.trim() || normalized.startsWith("/") || /^[a-z]:/i.test(normalized) || /[*?]/.test(normalized) || normalized.includes("\0") ||
+        parts.some((part) => !part || part === "." || part === "..") || !eligible(normalized)) {
+      throw new Error(`Explicit knowledge path is not an eligible relative source file: ${input}`);
+    }
+    return normalized;
+  }))].sort();
+}
+
+async function buildKnowledgeIndex(
+  projectRoot: string,
+  includeUntracked: boolean,
+  explicitPaths: readonly string[] = []
+): Promise<BuiltKnowledgeIndex> {
+  const explicit = new Set(explicitRelativePaths(explicitPaths));
   const tracked = git(projectRoot, ["ls-files", "-z"]).split("\0").filter(Boolean);
   const untracked = includeUntracked
     ? git(projectRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)
     : [];
-  const sourceFiles = [...new Set([...tracked, ...untracked])].filter(eligible).sort();
+  const sourceFiles = [...new Set([...tracked, ...untracked, ...explicit])].filter(eligible).sort();
   const searchIndex = miniSearch();
   const fileDigests: Record<string, string> = {};
   let totalBytes = 0;
@@ -237,20 +262,43 @@ async function buildKnowledgeIndex(projectRoot: string, includeUntracked: boolea
   for (const relativePath of sourceFiles) {
     if (fileCount >= MAX_FILES) { skippedFiles += sourceFiles.length - fileCount; break; }
     const absolutePath = path.resolve(projectRoot, relativePath);
-    if (!absolutePath.startsWith(`${projectRoot}${path.sep}`)) { skippedFiles += 1; continue; }
+    const relativeAbsolutePath = path.relative(projectRoot, absolutePath);
+    if (!relativeAbsolutePath || relativeAbsolutePath === ".." || relativeAbsolutePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativeAbsolutePath)) {
+      if (explicit.has(relativePath)) throw new Error(`Explicit knowledge path resolves outside the project root: ${relativePath}`);
+      skippedFiles += 1;
+      continue;
+    }
     try {
       const details = await regularWorktreeFile(projectRoot, relativePath);
-      if (!details || details.size > MAX_FILE_BYTES || totalBytes + details.size > MAX_TOTAL_BYTES) { skippedFiles += 1; continue; }
+      if (!details) {
+        if (explicit.has(relativePath)) throw new Error(`Explicit knowledge path must resolve under the project root to a regular non-symlink file: ${relativePath}`);
+        skippedFiles += 1;
+        continue;
+      }
+      if (details.size > MAX_FILE_BYTES || totalBytes + details.size > MAX_TOTAL_BYTES) {
+        if (explicit.has(relativePath)) throw new Error(`Explicit knowledge path exceeds indexing size limits: ${relativePath}`);
+        skippedFiles += 1;
+        continue;
+      }
       const bytes = await readFile(absolutePath);
       const text = bytes.toString("utf8");
-      if (text.includes("\u0000")) { skippedFiles += 1; continue; }
+      if (text.includes("\u0000")) {
+        if (explicit.has(relativePath)) throw new Error(`Explicit knowledge path is not a regular text source: ${relativePath}`);
+        skippedFiles += 1;
+        continue;
+      }
       const documents = createDocuments(relativePath.replaceAll("\\", "/"), text);
-      if (documents.length === 0) { skippedFiles += 1; continue; }
+      if (documents.length === 0) {
+        if (explicit.has(relativePath)) throw new Error(`Explicit knowledge path contains no indexable text: ${relativePath}`);
+        skippedFiles += 1;
+        continue;
+      }
       searchIndex.addAll(documents);
       fileDigests[relativePath.replaceAll("\\", "/")] = sha256(bytes);
       totalBytes += details.size;
       fileCount += 1;
-    } catch {
+    } catch (error) {
+      if (explicit.has(relativePath)) throw error;
       skippedFiles += 1;
     }
   }
@@ -342,7 +390,10 @@ export async function indexProjectKnowledge(projectRootInput: string, options: {
 }
 
 /** Build a bounded, read-only knowledge search session without creating the persistent `.flower/cache` index. */
-export async function createProjectKnowledgeSearchSession(projectRootInput: string) {
+export async function createProjectKnowledgeSearchSession(
+  projectRootInput: string,
+  options: { includeUntrackedPaths?: readonly string[] } = {}
+) {
   const projectRoot = path.resolve(projectRootInput);
   const rootStat = await lstat(projectRoot);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) throw new Error("The project root must be a regular directory.");
@@ -351,7 +402,8 @@ export async function createProjectKnowledgeSearchSession(projectRootInput: stri
   if (!flowerStat.isDirectory() || flowerStat.isSymbolicLink()) throw new Error(".flower must be a regular directory.");
   await readFile(path.join(flowerRoot, "project.json"), "utf8");
   await readFile(path.join(flowerRoot, "ownership.json"), "utf8");
-  const built = await buildKnowledgeIndex(projectRoot, false);
+  const explicitPaths = explicitRelativePaths(options.includeUntrackedPaths ?? []);
+  const built = await buildKnowledgeIndex(projectRoot, false, explicitPaths);
   const branch = git(projectRoot, ["branch", "--show-current"]).trim() || "detached";
   const commit = git(projectRoot, ["rev-parse", "HEAD"]).trim();
   return {

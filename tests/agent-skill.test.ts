@@ -120,8 +120,23 @@ describe("bounded agent skill packages", () => {
     expect(skill.manifest.capabilities.writes).toEqual([]);
     expect(skill.manifest.capabilities.network).toBe(false);
     expect(instructions).toContain("recall@k");
-    expect(instructions).toContain("unsupported answers");
-    expect(instructions).toContain("Do not add a vector database");
+    expect(instructions).toContain("unsupported-query false hits");
+    expect(instructions).toContain("Do not add embeddings, vector storage");
+  });
+
+  it("grounds version-sensitive technical research in declared versions and official sources", async () => {
+    const skill = await loadAndVerifyAgentSkill(
+      path.resolve("agentic/skills/project-knowledge"),
+      await schema(),
+      "0.2.0-preview.0",
+      "codex"
+    );
+    const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
+
+    expect(instructions).toContain("read versions from manifests and lockfiles");
+    expect(instructions).toContain("prefer official documentation for the matching release");
+    expect(instructions).toContain("technical-doc-researcher");
+    expect(skill.manifest.capabilities.network).toBe(false);
   });
 
   it("loads the bundled inspect-only feature planning skill", async () => {

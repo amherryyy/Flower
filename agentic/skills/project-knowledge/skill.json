@@ -2,8 +2,8 @@
   "$schema": "../../../schemas/skill/v1.json",
   "schemaVersion": 1,
   "id": "flower/project-knowledge",
-  "version": "1.0.0",
-  "purpose": "Retrieve source-grounded project facts with traceable provenance.",
+  "version": "1.1.0",
+  "purpose": "Answer project questions from current repository evidence and persist only verified durable facts in existing project-owned notes.",
   "entrypoint": "SKILL.md",
   "compatibleFlower": {
     "minimum": "0.2.0-preview.0"
@@ -31,8 +31,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 5142,
-      "digest": "sha256:dd9f435e91a2c1a3104dcd48d029079dd7584744bc15cdcfad2cfa96a198f5bb"
+      "bytes": 3974,
+      "digest": "sha256:094a8f52e42d4cc9e4326cf74f07f432b944121651f5b5a03647f34951369572"
     }
   ]
 }

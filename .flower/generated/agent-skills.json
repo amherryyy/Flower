@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:ec111c1ac7a46979670c113bbeac0f4b7d62dc9e51ce37a66e85a4e0fa441254",
+  "digest": "sha256:7bd59c82d67c2288852e4da1b0c4231477f65420c74e62687e5127b218fb112f",
   "skills": [
     {
       "id": "flower-code-intelligence",
-      "digest": "sha256:fe74ec0c743dcd8c348c1ec3bb7e63965186cd1a1424954b9d2f36a2b498c903",
+      "digest": "sha256:99bcb19b1faff88c2505885f125e3f2c19b5543882110ee60a3022defa49f049",
       "files": [
         {
           "path": ".agents/skills/flower-code-intelligence/SKILL.md",
-          "digest": "sha256:bb61506d07e7645b71afbfbc76b2934f68ef0a4978b493bf539d68026fb6dee6"
+          "digest": "sha256:8b91b63f0efb8667036fb4837aac8293cf3a356f0a95a940bd951d5af644e6a6"
         }
       ]
     },
     {
       "id": "flower-evaluate-retrieval",
-      "digest": "sha256:05aa2619fc22dc39262ad9b9936c334d59ac1cd1fae971fd48a36bbefa73ecbb",
+      "digest": "sha256:f86524d7e1dbc4e60f47f3c061088f5514aada817ef207f22e26e8c859a74693",
       "files": [
         {
           "path": ".agents/skills/flower-evaluate-retrieval/scripts/evaluate-retrieval.mjs",
@@ -22,7 +22,7 @@
         },
         {
           "path": ".agents/skills/flower-evaluate-retrieval/SKILL.md",
-          "digest": "sha256:c409f4fb518fe026d1f3b94c9dbd383a5be465f1bac73de0a20a8b8235ed84d7"
+          "digest": "sha256:5c08bf37eba80f2b00a3c8efe0fe0e93304012e2ffd4b3ff18759abe95b6308e"
         }
       ]
     },
@@ -48,11 +48,11 @@
     },
     {
       "id": "flower-project-knowledge",
-      "digest": "sha256:80c34968a132d6358162f3c8cca35f1e4b30255a525b88521aeb9215a569dde9",
+      "digest": "sha256:d30040c74e9b1da3258826241bdcba0ca5801a46bf1f63f3e5534f82ac60823f",
       "files": [
         {
           "path": ".agents/skills/flower-project-knowledge/SKILL.md",
-          "digest": "sha256:dd9f435e91a2c1a3104dcd48d029079dd7584744bc15cdcfad2cfa96a198f5bb"
+          "digest": "sha256:094a8f52e42d4cc9e4326cf74f07f432b944121651f5b5a03647f34951369572"
         }
       ]
     },

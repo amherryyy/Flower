@@ -2,8 +2,8 @@
   "$schema": "../../../schemas/skill/v1.json",
   "schemaVersion": 1,
   "id": "flower/code-intelligence",
-  "version": "1.0.0",
-  "purpose": "Trace a concrete code path from its entry point through callers, data flow, tests, and configuration.",
+  "version": "1.1.0",
+  "purpose": "Trace code behavior using language services, repository search, tests, and source evidence.",
   "entrypoint": "SKILL.md",
   "compatibleFlower": {
     "minimum": "0.2.0-preview.0"
@@ -30,8 +30,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 3912,
-      "digest": "sha256:bb61506d07e7645b71afbfbc76b2934f68ef0a4978b493bf539d68026fb6dee6"
+      "bytes": 2995,
+      "digest": "sha256:8b91b63f0efb8667036fb4837aac8293cf3a356f0a95a940bd951d5af644e6a6"
     }
   ]
 }

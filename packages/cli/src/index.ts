@@ -74,7 +74,8 @@ import {
 } from "@amher/kernel";
 import { loadAgentAdapterAdoptionContext, loadAgentAdapterCliContext, validateProjectAgentAdapters } from "./agent-adapters.js";
 import { indexProjectKnowledge, searchProjectKnowledge } from "./knowledge.js";
-import { inspectCodeIntelligence } from "./code-intelligence.js";
+import { listTechnicalSources, type TechnicalLanguage } from "./technical-sources.js";
+import { inspectCodeIntelligence, navigateTypeScriptSymbol } from "./code-intelligence.js";
 
 const EXIT = {
   success: 0,
@@ -96,6 +97,7 @@ interface ParsedArguments {
   install: boolean;
   initializeGit: boolean;
   fuzzy: boolean;
+  references: boolean;
   includeUntracked: boolean;
   values: Record<string, string>;
   unknownOptions: string[];
@@ -108,8 +110,8 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked"]);
+  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--references"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -140,6 +142,7 @@ function parseArguments(argv: string[]): ParsedArguments {
     install: !argv.includes("--skip-install"),
     initializeGit: argv.includes("--git"),
     fuzzy: argv.includes("--fuzzy"),
+    references: argv.includes("--references"),
     includeUntracked: argv.includes("--include-untracked"),
     values,
     unknownOptions
@@ -939,7 +942,9 @@ function printHelp(): void {
   process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
   process.stdout.write("  flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
   process.stdout.write("  flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+  process.stdout.write("  flower knowledge sources [--language typescript|python|rust|csharp] [--json]\n");
   process.stdout.write("  flower code-intelligence check [--project <path>] [--json]\n");
+  process.stdout.write("  flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
   process.stdout.write("  flower templates [--json]\n");
   process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
   process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
@@ -1145,6 +1150,44 @@ async function main(): Promise<number> {
   }
 
   if (args.command === "knowledge") {
+    if (args.target === "sources") {
+      const languages: TechnicalLanguage[] = ["typescript", "python", "rust", "csharp"];
+      const languageInput = args.values.language;
+      if (
+        unsupportedValueOptions(args, ["language"]).length > 0 ||
+        args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.references || args.fuzzy || args.includeUntracked
+      ) {
+        process.stderr.write("Usage: flower knowledge sources [--language typescript|python|rust|csharp] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      if (languageInput && !languages.includes(languageInput as TechnicalLanguage)) {
+        const message = `Unsupported language '${languageInput}'. Supported languages: ${languages.join(", ")}.`;
+        if (args.json) {
+          process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-sources", state: "error", code: "knowledge.languageUnsupported", message }, null, 2)}\n`);
+        } else {
+          process.stderr.write(`${message}\n`);
+        }
+        return EXIT.invalidArguments;
+      }
+      const sources = listTechnicalSources(languageInput as TechnicalLanguage | undefined);
+      const report = {
+        schemaVersion: 1,
+        command: "knowledge-sources",
+        ...(languageInput ? { language: languageInput } : {}),
+        count: sources.length,
+        sources
+      };
+      if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      else {
+        process.stdout.write(`Official technical sources (${sources.length}):\n`);
+        sources.forEach(({ language, title, publisher, url, versionSource, versionPolicy, notes }) => {
+          process.stdout.write(`- ${language}: ${title} — ${publisher}\n`);
+          process.stdout.write(`  ${url}\n`);
+          process.stdout.write(`  Version: ${versionSource} (${versionPolicy}). ${notes}\n`);
+        });
+      }
+      return EXIT.success;
+    }
     const projectRoot = path.resolve(args.values.project ?? process.cwd());
     try {
       if (args.target === "index") {
@@ -1188,25 +1231,58 @@ async function main(): Promise<number> {
 
   if (args.command === "code-intelligence") {
     const projectRoot = path.resolve(args.values.project ?? process.cwd());
-    if (
-      args.target !== "check" ||
-      unsupportedValueOptions(args, ["project"]).length > 0 ||
-      args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install ||
-      args.includeUntracked || args.fuzzy
-    ) {
-      process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n");
-      return EXIT.invalidArguments;
+    const commonInvalid = args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.includeUntracked || args.fuzzy;
+    if (args.target === "check") {
+      if (unsupportedValueOptions(args, ["project"]).length > 0 || commonInvalid || args.references) {
+        process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      const report = inspectCodeIntelligence(projectRoot);
+      if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      else {
+        process.stdout.write(`Code-intelligence services: ${report.available} available, ${report.missing} missing.\n`);
+        report.services.forEach(({ language, service, status, detail }) => {
+          process.stdout.write(`- ${language}: ${status} — ${service}. ${detail}\n`);
+        });
+        process.stdout.write("Missing language servers are informational; native build and test tooling may still be available.\n");
+      }
+      return EXIT.success;
     }
-    const report = inspectCodeIntelligence(projectRoot);
-    if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-    else {
-      process.stdout.write(`Code-intelligence services: ${report.available} available, ${report.missing} missing.\n`);
-      report.services.forEach(({ language, service, status, detail }) => {
-        process.stdout.write(`- ${language}: ${status} — ${service}. ${detail}\n`);
-      });
-      process.stdout.write("Missing language servers are informational; native build and test tooling may still be available.\n");
+    if (args.target === "locate") {
+      const line = args.values.line && /^\d+$/.test(args.values.line) ? Number(args.values.line) : NaN;
+      const character = args.values.character && /^\d+$/.test(args.values.character) ? Number(args.values.character) : NaN;
+      if (
+        unsupportedValueOptions(args, ["project", "file", "line", "character"]).length > 0 || commonInvalid ||
+        !args.values.file || !Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line < 1 || character < 1
+      ) {
+        process.stderr.write("Usage: flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      try {
+        const report = navigateTypeScriptSymbol({
+          projectRoot,
+          file: args.values.file,
+          line,
+          character,
+          references: args.references
+        });
+        if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        else if (report.status === "not-found") process.stdout.write(`No TypeScript ${report.action} found at ${report.file}:${report.line}:${report.character}.\n`);
+        else {
+          process.stdout.write(`${report.action === "references" ? "References" : "Definition"} for ${report.symbol || "symbol"}:\n`);
+          report.locations.forEach(({ file, line: locationLine, character: locationCharacter, name, kind, isDefinition }) => {
+            process.stdout.write(`- ${file}:${locationLine}:${locationCharacter} ${kind} ${name}${isDefinition ? " (definition)" : ""}\n`);
+          });
+        }
+        return EXIT.success;
+      } catch (error) {
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "code-intelligence-navigate", status: "error", message: error instanceof Error ? error.message : "TypeScript navigation failed" }, null, 2)}\n`);
+        else process.stderr.write(`${error instanceof Error ? error.message : "TypeScript navigation failed"}\n`);
+        return EXIT.failure;
+      }
     }
-    return EXIT.success;
+    process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n       flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+    return EXIT.invalidArguments;
   }
 
   if (args.command === "skills") {

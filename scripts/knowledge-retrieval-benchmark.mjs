@@ -26,11 +26,13 @@ async function readJsonl(filePath) {
   });
 }
 
-export async function runKnowledgeRetrievalBenchmark(projectRoot = process.cwd(), k = 5) {
+export async function runKnowledgeRetrievalBenchmark(projectRoot = process.cwd(), k = 5, dataset = "heldout") {
+  if (!["heldout", "m6"].includes(dataset)) throw new Error("dataset must be 'heldout' or 'm6'.");
+  const suffix = dataset === "m6" ? "m6-heldout" : "heldout";
   const [queries, gold, baseline] = await Promise.all([
-    readJsonl(path.join(fixtureRoot, "heldout-queries.jsonl")),
-    readJsonl(path.join(fixtureRoot, "heldout-gold.jsonl")),
-    readJsonl(path.join(fixtureRoot, "heldout-baseline.jsonl"))
+    readJsonl(path.join(fixtureRoot, `${suffix}-queries.jsonl`)),
+    readJsonl(path.join(fixtureRoot, `${suffix}-gold.jsonl`)),
+    readJsonl(path.join(fixtureRoot, `${suffix}-baseline.jsonl`))
   ]);
   if (queries.length !== gold.length || gold.length !== baseline.length) {
     throw new Error("Held-out queries, labels, and baseline rows must have matching lengths.");
@@ -60,14 +62,17 @@ export async function main(argv = process.argv.slice(2)) {
   const projectIndex = argv.indexOf("--project");
   const kIndex = argv.indexOf("--k");
   const json = argv.includes("--json");
+  const datasetIndex = argv.indexOf("--dataset");
+  const dataset = datasetIndex >= 0 ? argv[datasetIndex + 1] : "heldout";
   const projectRoot = projectIndex >= 0 ? path.resolve(argv[projectIndex + 1] ?? "") : process.cwd();
   const kValue = kIndex >= 0 ? argv[kIndex + 1] : "5";
   if (argv.some((value, index) => value === "--project" && (!argv[index + 1] || argv[index + 1].startsWith("--"))) ||
+      argv.some((value, index) => value === "--dataset" && (!argv[index + 1] || argv[index + 1].startsWith("--"))) ||
       !/^\d+$/.test(kValue) || Number(kValue) < 1 || Number(kValue) > 100 ||
-      argv.some((value) => !["--project", "--k", "--json"].includes(value) && value.startsWith("--"))) {
-    throw new Error("Usage: node scripts/knowledge-retrieval-benchmark.mjs [--project <path>] [--k <1-100>] [--json]");
+      argv.some((value) => !["--project", "--k", "--dataset", "--json"].includes(value) && value.startsWith("--"))) {
+    throw new Error("Usage: node scripts/knowledge-retrieval-benchmark.mjs [--project <path>] [--dataset heldout|m6] [--k <1-100>] [--json]");
   }
-  const report = await runKnowledgeRetrievalBenchmark(projectRoot, Number(kValue));
+  const report = await runKnowledgeRetrievalBenchmark(projectRoot, Number(kValue), dataset);
   if (json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   else {
     const { baseline, candidate } = report;
