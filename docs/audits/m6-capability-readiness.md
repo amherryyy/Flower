@@ -12,7 +12,7 @@
 
 ## Benchmark and verification evidence
 
-The fixed 45-query held-out set was run at `k=5` against the in-memory Flower retrieval session and the frozen direct-search baseline. The corpus contained 354 tracked files and 1,057 chunks. On the 37 answerable queries, hit@5 was 12/37 (0.3243) for the baseline and 11/37 (0.2973) for Flower; MRR improved from 0.1162 to 0.2284. All 8 unsupported queries returned a candidate for both systems (8/8 false hits), so abstention remains unsolved. Indexing took 1,472.66 ms and median query latency was 5.01 ms on this workstation. The result is mixed: substantially better rank for relevant sources when found, one fewer answerable query with a relevant source in the top five, and no unsupported-query rejection.
+The fixed 45-query held-out set was run at `k=5` against the in-memory Flower retrieval session and the frozen direct-search baseline. The corpus contained 354 tracked files and 1,058 chunks. On the 37 answerable queries, hit@5 was 12/37 (0.3243) for the baseline and 11/37 (0.2973) for Flower; MRR improved from 0.1162 to 0.2284. All 8 unsupported queries returned a candidate for both systems (8/8 false hits), so abstention remains unsolved. Indexing took 900.53 ms and median query latency was 3.43 ms on this workstation. The result is mixed: substantially better rank for relevant sources when found, one fewer answerable query with a relevant source in the top five, and no unsupported-query rejection.
 
 Reproduction on a host where Node can launch Git:
 
@@ -21,16 +21,16 @@ npm run build
 node scripts/project-capability-benchmark.mjs --project . --queries tests/fixtures/retrieval/m6-heldout-queries.jsonl --gold tests/fixtures/retrieval/m6-heldout-gold.jsonl --baseline tests/fixtures/retrieval/m6-heldout-baseline.jsonl --k 5
 ```
 
-On this Windows workstation, the direct command failed because the local process policy returns `spawnSync git EPERM` from Node. The same benchmark function and production retrieval code were then run with the current tracked-file list, branch, and commit read through PowerShell Git and supplied as read-only Git metadata by a temporary wrapper. The wrapper and benchmark emitted aggregate results only; no corpus text, query text, paths, or result artifacts were added to the repository. External project corpora remain read-only.
+On this Windows workstation, the first sandboxed attempt failed because the local process policy returns `spawnSync git EPERM` from Node. The exact command then passed with the approved elevated process mode. The benchmark emitted aggregate results only; no corpus text, query text, paths, or result artifacts were added to the repository. External project corpora remain read-only.
 
 Local verification evidence:
 
 - `npm run build` and `npm run typecheck` pass.
 - `flower validate .` passes. The offline security check passes with no diagnostics across 570 files, 5 package manifests, and 80 lockfile packages; live vulnerability database coverage is not configured.
-- The full test suite ran with the thread pool: 234/284 tests passed. The 50 failures are environmental: 48 CLI subprocess tests, one Phase F7 CLI subprocess test, and the Git-backed in-memory indexing fixture fail because this Windows policy returns `spawn EPERM` for child processes. The new benchmark privacy regression and both held-out retrieval fixture tests pass in a focused run (3 passed).
+- The initial sandboxed test run was blocked by Windows `spawn EPERM`. Re-running with the approved elevated process mode passed the full suite: 284/284 tests across 46 files. The workstation security policy was not changed.
 - No `lint` script is configured, so the CI `--if-present` lint step is skipped.
-- `npm run package:smoke` is blocked because its Node child-process launch returns `spawnSync node.exe EPERM`.
-- Hosted Windows, Ubuntu, and macOS results are still pending. The current workstation security policy was not changed.
+- `npm run package:smoke` passed with elevated process permission: it installed the packed CLI, applied a module, transactionally updated a disposable fixture, and initialized, verified, and ran the Python, Rust, and C# templates.
+- Hosted Windows, Ubuntu, and macOS results are still pending. The approved branch and PR were published, but GitHub currently reports no workflow run or check status for the M6 commit.
 
 The benchmark report now omits per-query source paths. Its aggregate output retains hit rate, MRR, unsupported false-hit rate, corpus size, and latency without exposing project-relative paths.
 
