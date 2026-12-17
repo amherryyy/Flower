@@ -26,6 +26,27 @@ function temporaryWorkspaceDirectory(prefix: string): string {
   return directory;
 }
 
+function localKnowledgeWorkspace(): string {
+  const target = temporaryDirectory();
+  mkdirSync(path.join(target, ".flower"), { recursive: true });
+  mkdirSync(path.join(target, "docs"), { recursive: true });
+  writeFileSync(path.join(target, ".flower", "project.json"), JSON.stringify({ schemaVersion: 1 }));
+  writeFileSync(path.join(target, ".flower", "ownership.json"), JSON.stringify({
+    version: 1,
+    rules: [{ pattern: ".flower/cache/**", owner: "local", policy: "never-commit" }]
+  }));
+  writeFileSync(path.join(target, ".gitignore"), ".flower/cache/**\n");
+  writeFileSync(path.join(target, "docs", "memory-source.md"), "# Verified project fact\n\nThe cache stays private and source linked.\n");
+  const git = (args: string[]) => {
+    const result = spawnSync("git", ["-C", target, ...args], { encoding: "utf8", windowsHide: true });
+    if (result.error || result.status !== 0) throw new Error(result.stderr || result.error?.message || "git fixture command failed");
+  };
+  git(["init", "-q"]);
+  git(["add", ".gitignore", ".flower/project.json", ".flower/ownership.json", "docs/memory-source.md"]);
+  git(["-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture", "-q"]);
+  return target;
+}
+
 function run(...args: string[]) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: root,
@@ -153,6 +174,57 @@ describe("flower CLI", () => {
     }));
   });
 
+  it("stores project memory locally with citations and excludes stale entries from search by default", () => {
+    const target = localKnowledgeWorkspace();
+    const saved = run("memory", "add", "--project", target, "--content", "The local cache stays private.", "--source", "docs/memory-source.md", "--start-line", "3", "--tag", "privacy,verified", "--json");
+    expect(saved.status).toBe(0);
+    const savedEntry = JSON.parse(saved.stdout) as { entry: { id: string; source: { citation: string } } };
+    expect(savedEntry.entry.source.citation).toBe("docs/memory-source.md:3-3");
+
+    const search = run("memory", "search", "--project", target, "--query", "private cache", "--json");
+    expect(search.status).toBe(0);
+    expect(JSON.parse(search.stdout).hits).toEqual([expect.objectContaining({ source: expect.objectContaining({ citation: "docs/memory-source.md:3-3" }), stale: false })]);
+    const memoryCache = readFileSync(path.join(target, ".flower", "cache", "project-memory.json"), "utf8");
+    expect(memoryCache).not.toContain("The cache stays private and source linked.");
+    const clean = spawnSync("git", ["-C", target, "status", "--porcelain"], { encoding: "utf8", windowsHide: true });
+    expect(clean.stdout.trim()).toBe("");
+
+    writeFileSync(path.join(target, "docs", "memory-source.md"), "# Verified project fact\n\nThe cache now changed.\n");
+    const staleSearch = run("memory", "search", "--project", target, "--query", "private cache", "--json");
+    expect(JSON.parse(staleSearch.stdout).hits).toEqual([]);
+    const includeStale = run("memory", "search", "--project", target, "--query", "private cache", "--include-stale", "--json");
+    expect(JSON.parse(includeStale.stdout).hits[0]).toMatchObject({ stale: true, source: { citation: "docs/memory-source.md:3-3" } });
+
+    const removed = run("memory", "remove", "--project", target, "--id", savedEntry.entry.id, "--json");
+    expect(removed.status).toBe(0);
+    expect(JSON.parse(removed.stdout).state).toBe("removed");
+  });
+
+  it("plans and executes only declared engineering checks without exposing captured command output", () => {
+    const target = temporaryDirectory();
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "engineering-fixture",
+      packageManager: "npm@10.0.0",
+      scripts: {
+        test: "node -e \"process.stdout.write('private output')\"",
+        typecheck: "node -e \"process.exit(0)\""
+      }
+    }));
+    const plan = run("engineering", "plan", "--project", target, "--json");
+    expect(plan.status).toBe(0);
+    const planReport = JSON.parse(plan.stdout) as { plan: { planId: string; steps: Array<{ id: string; available: boolean }> } };
+    expect(planReport.plan.steps).toContainEqual(expect.objectContaining({ id: "tests", available: true }));
+
+    const verify = run("engineering", "verify", "--project", target, "--timeout-ms", "60000", "--json");
+    expect(verify.status).toBe(0);
+    const report = JSON.parse(verify.stdout) as { status: string; summary: { passed: number; skipped: number }; steps: Array<{ id: string; status: string; stdoutBytes?: number }> };
+    expect(report.status).toBe("passed");
+    expect(report.summary.passed).toBe(2);
+    expect(report.summary.skipped).toBe(3);
+    expect(report.steps.find(({ id }) => id === "tests")?.stdoutBytes).toBeGreaterThan(0);
+    expect(verify.stdout).not.toContain("private output");
+  });
+
   it("validates a project directory", () => {
     const result = run("validate", "tests/fixtures/valid-project");
     expect(result.status).toBe(0);
@@ -167,7 +239,7 @@ describe("flower CLI", () => {
     expect(output.diagnostics.length).toBeGreaterThan(0);
   });
 
-  it("reports semantic ownership conflicts", () => {
+  it("reports project ownership conflicts", () => {
     const result = run("validate", "tests/fixtures/conflicting-ownership");
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("ownership.patternConflict");

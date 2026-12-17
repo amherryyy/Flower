@@ -2,8 +2,8 @@
   "$schema": "../../../schemas/skill/v1.json",
   "schemaVersion": 1,
   "id": "flower/code-intelligence",
-  "version": "1.1.0",
-  "purpose": "Trace code behavior using language services, repository search, tests, and source evidence.",
+  "version": "1.2.0",
+  "purpose": "Navigate definitions and references with installed language services, then verify behavior in source and tests.",
   "entrypoint": "SKILL.md",
   "compatibleFlower": {
     "minimum": "0.2.0-preview.0"
@@ -17,7 +17,9 @@
     ],
     "writes": [],
     "network": false,
-    "externalEffects": [],
+    "externalEffects": [
+      "process.execute"
+    ],
     "approvals": []
   },
   "provenance": {
@@ -30,8 +32,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 2995,
-      "digest": "sha256:8b91b63f0efb8667036fb4837aac8293cf3a356f0a95a940bd951d5af644e6a6"
+      "bytes": 1626,
+      "digest": "sha256:fd72b64cb549f4e387ccd8b797f9630e4002af84e51f52aba3ba74696af2b5f5"
     }
   ]
 }

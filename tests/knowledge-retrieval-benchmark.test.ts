@@ -72,12 +72,14 @@ describe("held-out Flower retrieval evidence", () => {
       writeFileSync(path.join(root, ".flower", "project.json"), JSON.stringify({ schemaVersion: 1 }));
       writeFileSync(path.join(root, ".flower", "ownership.json"), JSON.stringify({ version: 1, rules: [] }));
       writeFileSync(path.join(root, "README.md"), "# Public project\n\nThe baseline contains ordinary tracked documentation.\n");
+      mkdirSync(path.join(root, "tests", "fixtures", "retrieval"), { recursive: true });
+      writeFileSync(path.join(root, "tests", "fixtures", "retrieval", "m7-heldout-queries.md"), "# Held-out benchmark query\n\nThe test-only turquoise kestrel sentinel must not enter retrieval candidates.\n");
       const git = (args: string[]) => {
         const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true });
         if (result.status !== 0) throw new Error(result.stderr || result.error?.message || `git ${args[0]} failed`);
       };
       git(["init", "-q"]);
-      git(["add", "README.md"]);
+      git(["add", "README.md", "tests/fixtures/retrieval/m7-heldout-queries.md"]);
       git(["-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture", "-q"]);
       mkdirSync(path.join(root, "design"), { recursive: true });
       writeFileSync(path.join(root, "design", "approved-local-note.md"), "# Approved local note\n\nThe upstream voice calibration token is emerald harbor 731.\n");
@@ -86,9 +88,17 @@ describe("held-out Flower retrieval evidence", () => {
 
       const trackedOnly = await createProjectKnowledgeSearchSession(root);
       expect(trackedOnly.search("emerald harbor 731").hits).toHaveLength(0);
+      const benchmarkOnly = await createProjectKnowledgeSearchSession(root, {
+        excludePaths: ["tests/fixtures/retrieval/m7-heldout-queries.md"]
+      });
+      expect(trackedOnly.search("turquoise kestrel sentinel").hits[0]?.path).toContain("m7-heldout-queries.md");
+      expect(benchmarkOnly.search("turquoise kestrel sentinel").hits).toHaveLength(0);
       const selected = await createProjectKnowledgeSearchSession(root, { includeUntrackedPaths: ["design/approved-local-note.md"] });
       expect(selected.search("emerald harbor 731").hits[0]?.path).toBe("design/approved-local-note.md");
       expect(selected.search("amber meadow 284").hits).toHaveLength(0);
+      const selectedSourceState = await selected.sourceStateDigest();
+      writeFileSync(path.join(root, "design", "unrelated-local-note.md"), "This unrelated untracked file must not make the selected source snapshot stale.\n");
+      expect(await selected.sourceStateDigest()).toBe(selectedSourceState);
       expect(existsSync(path.join(root, ".flower", "cache"))).toBe(false);
       await expect(createProjectKnowledgeSearchSession(root, { includeUntrackedPaths: ["../outside.md"] }))
         .rejects.toThrow(/eligible relative source file/);

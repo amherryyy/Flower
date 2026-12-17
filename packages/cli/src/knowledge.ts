@@ -56,6 +56,7 @@ interface KnowledgeSearchOptions {
 
 interface BuiltKnowledgeIndex {
   searchIndex: MiniSearch<KnowledgeDocument>;
+  documents: KnowledgeDocument[];
   fileDigests: Record<string, string>;
   fileCount: number;
   skippedFiles: number;
@@ -199,7 +200,6 @@ async function sourceStateDigest(
   fileDigests: Record<string, string>,
   useStoredDigests = false
 ): Promise<string> {
-  const status = git(projectRoot, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   const listing: string[] = [];
   let totalBytes = 0;
   for (const file of Object.keys(fileDigests).sort()) {
@@ -227,16 +227,18 @@ async function sourceStateDigest(
       listing.push(`${file}:missing`);
     }
   }
-  return sha256(`${git(projectRoot, ["rev-parse", "HEAD"]).trim()}\n${status}\n${listing.join("\n")}`);
+  // Bind freshness to the actual indexed snapshot. Unrelated untracked or
+  // modified files outside this index do not change any returned evidence.
+  return sha256(`${git(projectRoot, ["rev-parse", "HEAD"]).trim()}\n${listing.join("\n")}`);
 }
 
-function explicitRelativePaths(paths: readonly string[]): string[] {
+function explicitRelativePaths(paths: readonly string[], allowIneligible = false): string[] {
   return [...new Set(paths.map((input) => {
     if (typeof input !== "string") throw new Error("Explicit knowledge paths must be relative file paths.");
     const normalized = input.replaceAll("\\", "/");
     const parts = normalized.split("/");
     if (!normalized || normalized !== normalized.trim() || normalized.startsWith("/") || /^[a-z]:/i.test(normalized) || /[*?]/.test(normalized) || normalized.includes("\0") ||
-        parts.some((part) => !part || part === "." || part === "..") || !eligible(normalized)) {
+        parts.some((part) => !part || part === "." || part === "..") || (!allowIneligible && !eligible(normalized))) {
       throw new Error(`Explicit knowledge path is not an eligible relative source file: ${input}`);
     }
     return normalized;
@@ -246,15 +248,20 @@ function explicitRelativePaths(paths: readonly string[]): string[] {
 async function buildKnowledgeIndex(
   projectRoot: string,
   includeUntracked: boolean,
-  explicitPaths: readonly string[] = []
+  explicitPaths: readonly string[] = [],
+  excludePaths: readonly string[] = []
 ): Promise<BuiltKnowledgeIndex> {
   const explicit = new Set(explicitRelativePaths(explicitPaths));
+  const excluded = new Set(explicitRelativePaths(excludePaths, true));
   const tracked = git(projectRoot, ["ls-files", "-z"]).split("\0").filter(Boolean);
   const untracked = includeUntracked
     ? git(projectRoot, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean)
     : [];
-  const sourceFiles = [...new Set([...tracked, ...untracked, ...explicit])].filter(eligible).sort();
+  const sourceFiles = [...new Set([...tracked, ...untracked, ...explicit])]
+    .filter((relativePath) => eligible(relativePath) && !excluded.has(relativePath.replaceAll("\\", "/")))
+    .sort();
   const searchIndex = miniSearch();
+  const indexedDocuments: KnowledgeDocument[] = [];
   const fileDigests: Record<string, string> = {};
   let totalBytes = 0;
   let skippedFiles = 0;
@@ -294,6 +301,7 @@ async function buildKnowledgeIndex(
         continue;
       }
       searchIndex.addAll(documents);
+      indexedDocuments.push(...documents);
       fileDigests[relativePath.replaceAll("\\", "/")] = sha256(bytes);
       totalBytes += details.size;
       fileCount += 1;
@@ -303,7 +311,7 @@ async function buildKnowledgeIndex(
     }
   }
   if (fileCount === 0) throw new Error("No eligible tracked source or documentation files were available to index.");
-  return { searchIndex, fileDigests, fileCount, skippedFiles, indexedBytes: totalBytes };
+  return { searchIndex, documents: indexedDocuments, fileDigests, fileCount, skippedFiles, indexedBytes: totalBytes };
 }
 
 function uniqueSourceResults<T extends { path: string }>(results: T[], limit: number): T[] {
@@ -392,7 +400,7 @@ export async function indexProjectKnowledge(projectRootInput: string, options: {
 /** Build a bounded, read-only knowledge search session without creating the persistent `.flower/cache` index. */
 export async function createProjectKnowledgeSearchSession(
   projectRootInput: string,
-  options: { includeUntrackedPaths?: readonly string[] } = {}
+  options: { includeUntrackedPaths?: readonly string[]; excludePaths?: readonly string[] } = {}
 ) {
   const projectRoot = path.resolve(projectRootInput);
   const rootStat = await lstat(projectRoot);
@@ -403,9 +411,10 @@ export async function createProjectKnowledgeSearchSession(
   await readFile(path.join(flowerRoot, "project.json"), "utf8");
   await readFile(path.join(flowerRoot, "ownership.json"), "utf8");
   const explicitPaths = explicitRelativePaths(options.includeUntrackedPaths ?? []);
-  const built = await buildKnowledgeIndex(projectRoot, false, explicitPaths);
+  const built = await buildKnowledgeIndex(projectRoot, false, explicitPaths, options.excludePaths ?? []);
   const branch = git(projectRoot, ["branch", "--show-current"]).trim() || "detached";
   const commit = git(projectRoot, ["rev-parse", "HEAD"]).trim();
+  const indexedStateDigest = await sourceStateDigest(projectRoot, built.fileDigests, true);
   return {
     branch,
     commit,
@@ -413,6 +422,13 @@ export async function createProjectKnowledgeSearchSession(
     chunks: built.searchIndex.documentCount,
     skippedFiles: built.skippedFiles,
     indexedBytes: built.indexedBytes,
+    documents() {
+      return built.documents.map((document) => ({ ...document }));
+    },
+    sourceStateDigest() {
+      return sourceStateDigest(projectRoot, built.fileDigests);
+    },
+    indexedStateDigest,
     search(query: string, options: KnowledgeSearchOptions = {}) {
       const limit = assertValidKnowledgeQuery(query, options);
       return { query, hits: toKnowledgeHits(rankedKnowledgeResults(built.searchIndex, query, options), limit) };

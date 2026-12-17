@@ -25,7 +25,8 @@ const codexSkills = [
   ["implement-feature", "flower-implement-feature", "Implement a scoped feature with meaningful verification."],
   ["fix-bug", "flower-fix-bug", "Diagnose and correct a demonstrated software defect."],
   ["test-and-verify", "flower-test-and-verify", "Choose and run relevant checks, then report their evidence."],
-  ["evaluate-retrieval", "flower-evaluate-retrieval", "Measure an existing search or RAG pipeline with source-grounded queries."],
+  ["engineering-automation", "flower-engineering-automation", "Plan and run bounded project verification with digest-bound commands, timeouts, and measured results."],
+  ["evaluate-retrieval", "flower-evaluate-retrieval", "Measure source-grounded lexical retrieval quality and unsupported-result behavior against a baseline."],
   ["project-knowledge", "flower-project-knowledge", "Retrieve source-grounded project facts with file references."],
   ["code-intelligence", "flower-code-intelligence", "Trace a concrete code path through implementation, callers, tests, and configuration."],
   ["security-review", "flower-security-review", "Review bounded code paths for actionable, source-verified security defects."]

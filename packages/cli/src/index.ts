@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { access, lstat, readFile, readdir } from "node:fs/promises";
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,6 +77,9 @@ import { loadAgentAdapterAdoptionContext, loadAgentAdapterCliContext, validatePr
 import { indexProjectKnowledge, searchProjectKnowledge } from "./knowledge.js";
 import { listTechnicalSources, type TechnicalLanguage } from "./technical-sources.js";
 import { inspectCodeIntelligence, navigateTypeScriptSymbol } from "./code-intelligence.js";
+import { navigateLanguageServerSymbol, type LspLanguage } from "./language-server.js";
+import { addProjectMemory, listProjectMemory, removeProjectMemory, searchProjectMemory } from "./project-memory.js";
+import { createEngineeringTaskPlan, executeEngineeringTask, DEFAULT_ENGINEERING_STEP_TIMEOUT_MS, type EngineeringTaskConfiguration, type EngineeringTaskCommandRunner } from "./engineering-automation.js";
 
 const EXIT = {
   success: 0,
@@ -99,6 +103,7 @@ interface ParsedArguments {
   fuzzy: boolean;
   references: boolean;
   includeUntracked: boolean;
+  includeStale: boolean;
   values: Record<string, string>;
   unknownOptions: string[];
 }
@@ -110,8 +115,8 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--references"]);
+  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language", "--content", "--source", "--start-line", "--end-line", "--tag", "--timeout-ms"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--include-stale", "--references"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -144,6 +149,7 @@ function parseArguments(argv: string[]): ParsedArguments {
     fuzzy: argv.includes("--fuzzy"),
     references: argv.includes("--references"),
     includeUntracked: argv.includes("--include-untracked"),
+    includeStale: argv.includes("--include-stale"),
     values,
     unknownOptions
   };
@@ -945,6 +951,9 @@ function printHelp(): void {
   process.stdout.write("  flower knowledge sources [--language typescript|python|rust|csharp] [--json]\n");
   process.stdout.write("  flower code-intelligence check [--project <path>] [--json]\n");
   process.stdout.write("  flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+  process.stdout.write("  flower memory add --project <path> --content <text> --source <tracked-path> --start-line <n> [--end-line <n>] [--tag <a,b>] [--json]\n");
+  process.stdout.write("  flower memory list|search|remove [--project <path>] [--query <text>] [--id <id>] [--include-stale] [--json]\n");
+  process.stdout.write("  flower engineering plan|verify [--project <path>] [--timeout-ms <n>] [--json]\n");
   process.stdout.write("  flower templates [--json]\n");
   process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
   process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
@@ -1131,6 +1140,53 @@ async function verifyProject(projectRootInput: string, profile: WorkflowRisk, js
   return { projectRoot, ...report };
 }
 
+const runEngineeringCommand: EngineeringTaskCommandRunner = (invocation, { signal }) => new Promise((resolve, reject) => {
+  const child = spawn(invocation.executable, invocation.args, {
+    cwd: invocation.cwd,
+    shell: false,
+    windowsHide: true,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  let stdoutSize = 0;
+  let stderrSize = 0;
+  const outputLimit = 8 * 1024 * 1024;
+  child.stdout?.setEncoding("utf8");
+  child.stderr?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    stdoutSize += Buffer.byteLength(chunk, "utf8");
+    if (Buffer.byteLength(stdout, "utf8") < outputLimit) stdout += chunk;
+  });
+  child.stderr?.on("data", (chunk: string) => {
+    stderrSize += Buffer.byteLength(chunk, "utf8");
+    if (Buffer.byteLength(stderr, "utf8") < outputLimit) stderr += chunk;
+  });
+  const stop = () => {
+    if (process.platform === "win32" && child.pid) {
+      const tree = spawn("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, shell: false, stdio: "ignore" });
+      tree.unref();
+    } else if (child.pid) {
+      try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+    } else {
+      child.kill();
+    }
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  child.once("error", (error) => {
+    signal.removeEventListener("abort", stop);
+    reject(error);
+  });
+  child.once("close", (code) => {
+    signal.removeEventListener("abort", stop);
+    if (stdoutSize > outputLimit) stdout = stdout.slice(0, outputLimit) + "\n[output truncated]";
+    if (stderrSize > outputLimit) stderr = stderr.slice(0, outputLimit) + "\n[output truncated]";
+    resolve({ exitCode: code ?? 1, stdout, stderr });
+  });
+  if (signal.aborted) stop();
+});
+
 async function main(): Promise<number> {
   const args = parseArguments(process.argv.slice(2));
 
@@ -1220,7 +1276,7 @@ async function main(): Promise<number> {
         }
         return EXIT.success;
       }
-      process.stderr.write("Usage: flower knowledge index [--project <path>] [--include-untracked] [--json]\n       flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+      process.stderr.write("Usage: flower knowledge index|search [options]\n");
       return EXIT.invalidArguments;
     } catch (error) {
       if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `knowledge-${args.target ?? "unknown"}`, state: "blocked", message: error instanceof Error ? error.message : "Project knowledge operation failed" }, null, 2)}\n`);
@@ -1259,15 +1315,29 @@ async function main(): Promise<number> {
         return EXIT.invalidArguments;
       }
       try {
-        const report = navigateTypeScriptSymbol({
-          projectRoot,
-          file: args.values.file,
-          line,
-          character,
-          references: args.references
-        });
+        const extension = path.extname(args.values.file).toLowerCase();
+        const language: Record<string, LspLanguage> = { ".py": "python", ".pyi": "python", ".rs": "rust", ".cs": "csharp" };
+        const report = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"].includes(extension)
+          ? await navigateTypeScriptSymbol({
+              projectRoot,
+              file: args.values.file,
+              line,
+              character,
+              references: args.references
+            })
+          : language[extension]
+            ? await navigateLanguageServerSymbol({
+                projectRoot,
+                file: args.values.file,
+                line,
+                character,
+                references: args.references,
+                language: language[extension]!
+              })
+            : (() => { throw new Error(`Code navigation does not support ${extension || "extensionless"} files.`); })();
         if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-        else if (report.status === "not-found") process.stdout.write(`No TypeScript ${report.action} found at ${report.file}:${report.line}:${report.character}.\n`);
+        else if (report.status === "unavailable") process.stdout.write(`${report.language} navigation unavailable: ${report.detail ?? "language server is not available"}\n`);
+        else if (report.status === "not-found") process.stdout.write(`No ${"language" in report ? report.language : "TypeScript"} ${report.action} found at ${report.file}:${report.line}:${report.character}.\n`);
         else {
           process.stdout.write(`${report.action === "references" ? "References" : "Definition"} for ${report.symbol || "symbol"}:\n`);
           report.locations.forEach(({ file, line: locationLine, character: locationCharacter, name, kind, isDefinition }) => {
@@ -1283,6 +1353,149 @@ async function main(): Promise<number> {
     }
     process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n       flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
     return EXIT.invalidArguments;
+  }
+
+  if (args.command === "memory") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    try {
+      if (args.target === "add") {
+        const unsupported = unsupportedValueOptions(args, ["project", "content", "source", "start-line", "end-line", "tag"]);
+        const startLineText = args.values["start-line"] ?? "";
+        const endLineText = args.values["end-line"];
+        if (
+          unsupported.length > 0 || !args.values.content?.trim() || !args.values.source || !/^\d+$/.test(startLineText) ||
+          (endLineText !== undefined && !/^\d+$/.test(endLineText)) || args.dryRun || args.plan || args.inspect || args.initializeGit ||
+          !args.install || args.fuzzy || args.references || args.includeUntracked || args.includeStale
+        ) {
+          process.stderr.write("Usage: flower memory add --project <path> --content <text> --source <tracked-path> --start-line <n> [--end-line <n>] [--tag <a,b>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await addProjectMemory(projectRoot, {
+          content: args.values.content,
+          source: {
+            path: args.values.source,
+            startLine: Number(startLineText),
+            ...(endLineText ? { endLine: Number(endLineText) } : {})
+          },
+          tags: args.values.tag ? commaSeparated(args.values.tag) : []
+        });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-add", state: "saved-locally", entry: result }, null, 2)}\n`);
+        else process.stdout.write(`Saved source-linked memory ${result.id} (${result.source.citation}) under local .flower storage.\n`);
+        return EXIT.success;
+      }
+      if (args.target === "list") {
+        const unsupported = unsupportedValueOptions(args, ["project"]);
+        if (unsupported.length > 0 || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked) {
+          process.stderr.write("Usage: flower memory list [--project <path>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const entries = await listProjectMemory(projectRoot);
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-list", count: entries.length, entries }, null, 2)}\n`);
+        else entries.forEach((entry) => process.stdout.write(`- ${entry.id} ${entry.source.citation}${entry.stale ? " [stale]" : ""}: ${entry.content}\n`));
+        if (!args.json && entries.length === 0) process.stdout.write("No project memory entries.\n");
+        return EXIT.success;
+      }
+      if (args.target === "search") {
+        const unsupported = unsupportedValueOptions(args, ["project", "query", "limit"]);
+        const query = args.values.query ?? "";
+        const limitValue = args.values.limit ?? "8";
+        if (unsupported.length > 0 || !query.trim() || !/^\d+$/.test(limitValue) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked) {
+          process.stderr.write("Usage: flower memory search --query <text> [--project <path>] [--limit <n>] [--include-stale] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const hits = await searchProjectMemory(projectRoot, query, { limit: Number(limitValue), includeStale: args.includeStale });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-search", query, count: hits.length, hits }, null, 2)}\n`);
+        else hits.forEach((hit) => process.stdout.write(`- ${hit.source.citation}${hit.stale ? " [stale]" : ""} (score ${hit.score}): ${hit.content}\n`));
+        return EXIT.success;
+      }
+      if (args.target === "remove") {
+        const unsupported = unsupportedValueOptions(args, ["project", "id"]);
+        if (unsupported.length > 0 || !args.values.id || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked || args.includeStale) {
+          process.stderr.write("Usage: flower memory remove --id <entry-id> [--project <path>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const removed = await removeProjectMemory(projectRoot, args.values.id);
+        const report = { schemaVersion: 1, command: "memory-remove", state: removed ? "removed" : "not-found", removed };
+        if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        else process.stdout.write(removed ? "Removed local project memory.\n" : "Project memory entry was not found.\n");
+        return removed ? EXIT.success : EXIT.failure;
+      }
+      process.stderr.write("Usage: flower memory add|list|search|remove [options]\n");
+      return EXIT.invalidArguments;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Project memory operation failed.";
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `memory-${args.target ?? "unknown"}`, state: "blocked", message }, null, 2)}\n`);
+      else process.stderr.write(`${message}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "engineering") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    const timeoutText = args.values["timeout-ms"];
+    if (
+      !["plan", "verify"].includes(args.target ?? "") || unsupportedValueOptions(args, ["project", "timeout-ms"]).length > 0 ||
+      (timeoutText !== undefined && !/^\d+$/.test(timeoutText)) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install ||
+      args.fuzzy || args.references || args.includeUntracked || args.includeStale
+    ) {
+      process.stderr.write("Usage: flower engineering plan|verify [--project <path>] [--timeout-ms <n>] [--json]\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const [packageDocument, flowerProject, verificationDocument] = await Promise.all([
+        readOptionalProjectJson(projectRoot, "package.json"),
+        readOptionalProjectJson(projectRoot, ".flower/project.json"),
+        readOptionalProjectJson(projectRoot, ".flower/verification.json")
+      ]);
+      const stack = flowerProject?.stack && typeof flowerProject.stack === "object" && !Array.isArray(flowerProject.stack)
+        ? flowerProject.stack as Record<string, unknown>
+        : {};
+      const manager = typeof stack.packageManager === "string"
+        ? stack.packageManager.split("@")[0]
+        : typeof packageDocument?.packageManager === "string"
+          ? packageDocument.packageManager.split("@")[0]
+          : await readOptionalProjectJson(projectRoot, "package-lock.json") ? "npm" : undefined;
+      if (manager !== "npm") throw new Error("Flower engineering tasks currently require a project with an npm package manager.");
+      const packageScripts = packageDocument?.scripts && typeof packageDocument.scripts === "object" && !Array.isArray(packageDocument.scripts)
+        ? packageDocument.scripts as Record<string, unknown>
+        : {};
+      const checkValidation = await validateOptionalVerificationFile(path.join(projectRoot, ".flower", "verification.json"));
+      if (!checkValidation.valid) throw new Error(`Invalid .flower/verification.json: ${checkValidation.diagnostics.map(({ code }) => code).join(", ")}`);
+      const configuredChecks = verificationDocument?.checks && typeof verificationDocument.checks === "object" && !Array.isArray(verificationDocument.checks)
+        ? verificationDocument.checks as EngineeringTaskConfiguration["configuredChecks"]
+        : undefined;
+      const configuration = {
+        packageManagerId: "npm" as const,
+        packageScripts,
+        ...(configuredChecks ? { configuredChecks } : {}),
+        timeoutMs: timeoutText ? Number(timeoutText) : DEFAULT_ENGINEERING_STEP_TIMEOUT_MS
+      };
+      const plan = createEngineeringTaskPlan({ task: "verify", ...configuration });
+      if (args.target === "plan") {
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "engineering-plan", projectRoot, plan }, null, 2)}\n`);
+        else {
+          process.stdout.write(`Prepared ${plan.task} plan ${plan.planId} (${plan.digest}).\n`);
+          plan.steps.forEach((step) => process.stdout.write(`- ${step.id}: ${step.available ? step.source : "not configured"}, timeout ${step.timeoutMs} ms\n`));
+        }
+        return EXIT.success;
+      }
+      const result = await executeEngineeringTask(plan, {
+        projectRoot,
+        configuration,
+        runCommand: runEngineeringCommand
+      });
+      if (args.json) process.stdout.write(`${JSON.stringify({ projectRoot, ...result }, null, 2)}\n`);
+      else {
+        process.stdout.write(`Engineering verification ${result.status} in ${result.durationMs} ms (${result.planId}).\n`);
+        result.steps.forEach((step) => process.stdout.write(`- ${step.id}: ${step.status} (${step.elapsedMs} ms)${step.timedOut ? " [timeout]" : ""}\n`));
+      }
+      return result.status === "passed" ? EXIT.success : result.status === "blocked" ? EXIT.partial : EXIT.failure;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Engineering task failed.";
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `engineering-${args.target}`, state: "blocked", message }, null, 2)}\n`);
+      else process.stderr.write(`${message}\n`);
+      return EXIT.failure;
+    }
   }
 
   if (args.command === "skills") {

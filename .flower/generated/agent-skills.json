@@ -1,20 +1,30 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:7bd59c82d67c2288852e4da1b0c4231477f65420c74e62687e5127b218fb112f",
+  "digest": "sha256:149af87adc0f37e3cbd17eca9795ec71a2083b688dcae42ebfb2f080d7ca4bf3",
   "skills": [
     {
       "id": "flower-code-intelligence",
-      "digest": "sha256:99bcb19b1faff88c2505885f125e3f2c19b5543882110ee60a3022defa49f049",
+      "digest": "sha256:a41292950735a853426f23429addf37cd3ebab2ce26d5191a4308cd6f2ed069f",
       "files": [
         {
           "path": ".agents/skills/flower-code-intelligence/SKILL.md",
-          "digest": "sha256:8b91b63f0efb8667036fb4837aac8293cf3a356f0a95a940bd951d5af644e6a6"
+          "digest": "sha256:fd72b64cb549f4e387ccd8b797f9630e4002af84e51f52aba3ba74696af2b5f5"
+        }
+      ]
+    },
+    {
+      "id": "flower-engineering-automation",
+      "digest": "sha256:f93432f173c2f1c503aac8daf03767274c76c97723b96872dbfa8016f8448b57",
+      "files": [
+        {
+          "path": ".agents/skills/flower-engineering-automation/SKILL.md",
+          "digest": "sha256:f334bcb473f73ac24902b69da4a0df867552db5bdf49b3906e87cb93c2ade643"
         }
       ]
     },
     {
       "id": "flower-evaluate-retrieval",
-      "digest": "sha256:f86524d7e1dbc4e60f47f3c061088f5514aada817ef207f22e26e8c859a74693",
+      "digest": "sha256:26e7a03a39aa4a31061a93e51803a2406020ee88bb3d5042275d1c9a53b0e2ce",
       "files": [
         {
           "path": ".agents/skills/flower-evaluate-retrieval/scripts/evaluate-retrieval.mjs",
@@ -22,7 +32,7 @@
         },
         {
           "path": ".agents/skills/flower-evaluate-retrieval/SKILL.md",
-          "digest": "sha256:5c08bf37eba80f2b00a3c8efe0fe0e93304012e2ffd4b3ff18759abe95b6308e"
+          "digest": "sha256:aa006f2848c588d7bffc9e452a708db51e54b8033faf2b739d6db43fb2aef4db"
         }
       ]
     },
@@ -48,11 +58,11 @@
     },
     {
       "id": "flower-project-knowledge",
-      "digest": "sha256:d30040c74e9b1da3258826241bdcba0ca5801a46bf1f63f3e5534f82ac60823f",
+      "digest": "sha256:881a2daf453e347866619d3059150a1e744b9aec78f745508adef69e4da43c7a",
       "files": [
         {
           "path": ".agents/skills/flower-project-knowledge/SKILL.md",
-          "digest": "sha256:094a8f52e42d4cc9e4326cf74f07f432b944121651f5b5a03647f34951369572"
+          "digest": "sha256:a5402f1a8c00c7e5d8b47b04397b4acb29eba5b3da311a11bfc7b2d5ec1bea39"
         }
       ]
     },

@@ -10,6 +10,7 @@ import {
 const temporaryDirectories: string[] = [];
 const understandProjectRoot = path.resolve("agentic/skills/understand-project");
 const bundledUnderstandProjectRoot = path.resolve("packages/cli/resources/skills/understand-project");
+const bundledEngineeringAutomationRoot = path.resolve("packages/cli/resources/skills/engineering-automation");
 const planFeatureRoot = path.resolve("agentic/skills/plan-feature");
 const newSkillRoots = [
   ["flower/understand-project", path.resolve("agentic/skills/understand-project")],
@@ -19,6 +20,7 @@ const newSkillRoots = [
   ["flower/evaluate-retrieval", path.resolve("agentic/skills/evaluate-retrieval")],
   ["flower/project-knowledge", path.resolve("agentic/skills/project-knowledge")],
   ["flower/code-intelligence", path.resolve("agentic/skills/code-intelligence")],
+  ["flower/engineering-automation", path.resolve("agentic/skills/engineering-automation")],
   ["flower/security-review", path.resolve("agentic/skills/security-review")]
 ] as const;
 
@@ -53,7 +55,7 @@ describe("bounded agent skill packages", () => {
     expect(skill.manifest.id).toBe("flower/code-intelligence");
     expect(skill.manifest.capabilities.writes).toEqual([]);
     expect(skill.manifest.capabilities.network).toBe(false);
-    expect(skill.manifest.capabilities.externalEffects).toEqual([]);
+    expect(skill.manifest.capabilities.externalEffects).toEqual(["process.execute"]);
     expect(skill.manifest.capabilities.approvals).toEqual([]);
     expect(skill.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(instructions).toContain("Pyright");
@@ -118,10 +120,11 @@ describe("bounded agent skill packages", () => {
 
     expect(skill.manifest.id).toBe("flower/evaluate-retrieval");
     expect(skill.manifest.capabilities.writes).toEqual([]);
+    expect(skill.manifest.capabilities.externalEffects).toEqual(["process.execute"]);
     expect(skill.manifest.capabilities.network).toBe(false);
     expect(instructions).toContain("recall@k");
-    expect(instructions).toContain("unsupported-query false hits");
-    expect(instructions).toContain("Do not add embeddings, vector storage");
+    expect(instructions).toContain("unsupported false hits");
+    expect(instructions).toContain("held-out evidence");
   });
 
   it("grounds version-sensitive technical research in declared versions and official sources", async () => {
@@ -133,8 +136,8 @@ describe("bounded agent skill packages", () => {
     );
     const instructions = await readFile(skill.files[0]!.sourcePath, "utf8");
 
-    expect(instructions).toContain("read versions from manifests and lockfiles");
-    expect(instructions).toContain("prefer official documentation for the matching release");
+    expect(instructions).toContain("Read external versions from project manifests and lockfiles");
+    expect(instructions).toContain("official version-matched references");
     expect(instructions).toContain("technical-doc-researcher");
     expect(skill.manifest.capabilities.network).toBe(false);
   });
@@ -152,14 +155,41 @@ describe("bounded agent skill packages", () => {
     expect(await readFile(skill.files[0]!.sourcePath, "utf8")).toContain("QUICK, STANDARD, or CRITICAL");
   });
 
+  it("bundles the bounded engineering automation skill with process execution declared", async () => {
+    const skill = await loadAndVerifyAgentSkill(
+      bundledEngineeringAutomationRoot,
+      await schema(),
+      "0.2.0-preview.0",
+      "codex"
+    );
+
+    expect(skill.manifest.id).toBe("flower-engineering-automation");
+    expect(skill.manifest.capabilities).toEqual(expect.objectContaining({
+      reads: ["**"],
+      writes: [],
+      network: false,
+      externalEffects: ["process.execute"],
+      approvals: []
+    }));
+    expect(await readFile(skill.files[0]!.sourcePath, "utf8")).toContain("flower engineering verify");
+  });
+
   it("loads the reusable implementation, debugging, verification, and knowledge skills with bounded capabilities", async () => {
+    const processSkills = new Set([
+      "flower/evaluate-retrieval",
+      "flower/project-knowledge",
+      "flower/code-intelligence",
+      "flower/engineering-automation"
+    ]);
     for (const [id, root] of newSkillRoots) {
       const skill = await loadAndVerifyAgentSkill(root, await schema(), "0.2.0-preview.0", "codex");
       expect(skill.manifest.id).toBe(id);
       expect(skill.manifest.capabilities).toEqual(expect.objectContaining({
-        writes: [],
+        writes: id === "flower/project-knowledge"
+          ? [".flower/cache/project-memory.json"]
+          : [],
         network: false,
-        externalEffects: [],
+        externalEffects: processSkills.has(id) ? ["process.execute"] : [],
         approvals: []
       }));
       expect(skill.files.map((file) => file.path)).toEqual(

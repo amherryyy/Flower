@@ -180,6 +180,7 @@ try {
   const installedProjectKnowledge = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-project-knowledge", "SKILL.md"), "utf8");
   const installedRetrievalEvaluation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "SKILL.md"), "utf8");
   const installedCodeIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-code-intelligence", "SKILL.md"), "utf8");
+  const installedEngineeringAutomation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-engineering-automation", "SKILL.md"), "utf8");
   const installedSecurityReview = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-security-review", "SKILL.md"), "utf8");
   const installedRetrievalEvaluator = path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "scripts", "evaluate-retrieval.mjs");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
@@ -190,6 +191,7 @@ try {
     "flower-test-and-verify",
     "flower-evaluate-retrieval",
     "flower-code-intelligence",
+    "flower-engineering-automation",
     "flower-security-review",
     "flower-understand-project"
   ].sort();
@@ -199,8 +201,10 @@ try {
     !installedProjectUnderstanding.includes(".flower/project.json") ||
     !installedProjectUnderstanding.includes(".flower/adoption.json") ||
     !installedRetrievalEvaluation.includes("recall@k") ||
-    !installedRetrievalEvaluation.includes("negative questions") ||
-    !installedCodeIntelligence.includes("Trace Code Behavior") ||
+    !installedRetrievalEvaluation.includes("unsupported questions") ||
+    !installedCodeIntelligence.includes("Trace Code with Language Intelligence") ||
+    !installedEngineeringAutomation.includes("# Run Engineering Tasks Safely") ||
+    !installedEngineeringAutomation.includes("flower engineering verify --project . --json") ||
     !installedSecurityReview.includes("Review Application Security") ||
     !installedSecurityReview.includes("exploit path") ||
     !installedProjectKnowledge.includes("flower knowledge search") ||

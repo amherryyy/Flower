@@ -1,0 +1,6 @@
+{"queryId":"m7-memory-source-freshness","category":"project-memory","relevantSourceIds":["packages/cli/src/project-memory.ts"]}
+{"queryId":"m7-semantic-hybrid-index","category":"semantic-rag","relevantSourceIds":["packages/cli/src/semantic-knowledge.ts"]}
+{"queryId":"m7-python-rust-csharp-navigation","category":"code-intelligence","relevantSourceIds":["packages/cli/src/language-server.ts","packages/cli/src/code-intelligence.ts"]}
+{"queryId":"m7-engineering-checks","category":"engineering-automation","relevantSourceIds":["packages/cli/src/engineering-automation.ts"]}
+{"queryId":"m7-model-network-policy","category":"semantic-rag","relevantSourceIds":["packages/cli/src/semantic-knowledge.ts","docs/decisions/0053-practical-intelligence.md"]}
+{"queryId":"m7-unsupported-deployment","category":"unsupported","relevantSourceIds":[]}

@@ -1,0 +1,6 @@
+{"queryId":"m7-memory-source-freshness","query":"How does Flower remember a project decision and detect when the cited source has changed?"}
+{"queryId":"m7-semantic-hybrid-index","query":"Where are local vector embeddings stored and how does semantic search combine meaning with keyword matches?"}
+{"queryId":"m7-python-rust-csharp-navigation","query":"How does code intelligence find symbol definitions in Python, Rust, and C sharp projects?"}
+{"queryId":"m7-engineering-checks","query":"How can Flower plan and run the project's declared verification scripts with bounded timeouts?"}
+{"queryId":"m7-model-network-policy","query":"Does the embedding model send repository source to a hosted service by default?"}
+{"queryId":"m7-unsupported-deployment","query":"What automatic production deployment schedule does Flower configure for Kubernetes clusters?"}
