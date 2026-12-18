@@ -2,11 +2,11 @@
 
 ## Status
 
-This is the canonical north star for Flower's agent-assisted engineering architecture. Implementation remains incremental: the current layer provides bounded repository-local skills and generated adapters without claiming the complete F12 hooks, Husky, catalog, MCP, governance, or deployment surface.
+This document describes Flower's agent-assisted engineering practices. The active project identity and M0–M6 roadmap are recorded in [ADR 0052](docs/decisions/0052-revised-project-direction.md). Implementation remains incremental and uses existing coding-agent capabilities.
 
 ## 1. North star
 
-Flower is a vendor-neutral agentic software engineering framework for disciplined AI-assisted development. It is not merely a project generator, prompt collection, vendor configuration, collection of agents, or autonomous coding swarm.
+Flower is a practical, reusable AI-powered software development toolkit that enhances existing coding agents, initially Codex. It is not a replacement coding agent or standalone agent platform.
 
 ```text
 project context + engineering instructions + reusable skills
@@ -93,13 +93,14 @@ The initial set is limited to:
 2. `plan-feature`;
 3. `implement-feature`;
 4. `fix-bug`;
-5. `review-change`.
+5. `test-and-verify`;
+6. `project-knowledge`.
 
-No additional skill should be added until real usage demonstrates a missing reusable procedure.
+Change review and test diagnosis are also available as native Codex subagents. Keep the set small and add another skill only when repeated work shows a missing reusable procedure.
 
 ### 5.3 Workflows and tools
 
-Agents use registered Flower actions and environment tools only within active authorization. Flower-managed mutation still requires deterministic planning, ownership enforcement, approval, stale-state rejection, journaling, rollback where supported, and verification.
+Routine repository edits use the native coding agent's sandbox and approval controls, bounded by the user's task and repository ownership rules. Flower does not require a second workflow approval for every ordinary code change. Flower-managed transactional operations and consequential external effects continue to use deterministic plans, ownership enforcement, required approvals, stale-state rejection, journaling, rollback where supported, and verification. When a Flower workflow declares an approval step, the agent must follow it and validate approval evidence through its trusted source.
 
 ```text
 AI reasons. Tools execute. Tests verify.
@@ -166,6 +167,7 @@ context -> explicit plan -> primary agent -> expanded verification
 Authentication, authorization, persistent-data migration, security policy, architecture, destructive operations, and production deployment default to CRITICAL.
 
 Routing begins with declared paths, effects, and rules. Prefer rules, scripts, and static analysis before a classifier or another model call.
+
 
 ## 9. Deterministic verification
 
@@ -235,7 +237,7 @@ Metrics are engineering evidence, not incentives to minimize reasoning at the ex
 - **AF-6 — Model and tool integration:** deepen vendor adapters and add justified MCP capabilities after the manual architecture works.
 - **AF-7 — Evaluation:** compare value with tokens, cost, effort, time, reliability, and maintenance.
 
-The AF track is cross-cutting. It does not replace F7–F12 or permit an unfinished framework phase to be silently declared complete.
+The earlier AF track is cross-cutting implementation guidance within ADR 0052's M0–M6 roadmap. Historical F7–F12 phase descriptions remain in `FLOWER_SPEC.md` for traceability and are reconciled by ADR 0052.
 
 ## 17. Current boundary
 
@@ -243,13 +245,13 @@ Implemented now:
 
 - deterministic Codex, Claude, and GitHub Actions projections from F5;
 - a versioned skill schema and bounded local verification;
-- `flower/understand-project`;
-- `flower/plan-feature`;
+- `understand-project`, `plan-feature`, `implement-feature`, `fix-bug`, `test-and-verify`, and `project-knowledge` skill packages;
+- focused native Codex `code-reviewer` and `test-debugger` agents that inherit parent permissions;
+- source-grounded repository retrieval through existing search tools and project-owned notes;
 - generated Codex instructions for Flower itself.
 
 Deferred:
 
-- `implement-feature`, `fix-bug`, and `review-change`;
 - a dedicated context resolver beyond current deterministic discovery;
 - `flower verify` and adaptive routing;
 - remote catalogs, third-party installation, lifecycle hooks, and Husky;

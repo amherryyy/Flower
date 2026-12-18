@@ -30,12 +30,13 @@ interface AdapterProfile {
 const SUPPORTED_ACTIONS = new Set([
   "project.validate",
   "feature.plan",
+  "external.perform",
   "approval.require",
   "agent.delegate",
   "checks.run",
   "verification.write"
 ]);
-const SUPPORTED_EFFECTS = new Set(["agent.invoke", "process.execute"]);
+const SUPPORTED_EFFECTS = new Set(["agent.invoke", "process.execute", "network.publish"]);
 const PROFILES: AdapterProfile[] = [
   { id: "codex", displayName: "Codex", path: "AGENTS.md", actions: SUPPORTED_ACTIONS, effects: SUPPORTED_EFFECTS },
   { id: "claude", displayName: "Claude", path: "CLAUDE.md", actions: SUPPORTED_ACTIONS, effects: SUPPORTED_EFFECTS }
@@ -44,6 +45,7 @@ const CHECK_COMMANDS: Readonly<Record<string, string>> = {
   tests: "npm test",
   typecheck: "npm run typecheck",
   lint: "npm run lint --if-present",
+  build: "npm run build",
   architecture: "npm run flower -- validate .",
   security: "npm run flower -- security check"
 };
@@ -175,9 +177,10 @@ function renderAdapter(
     "",
     "## Mandatory boundaries",
     "",
-    "- Run only the ordered steps from a verified Flower workflow plan.",
-    "- Never bypass an `approval.require` step or treat chat text as approval evidence.",
-    "- Keep reads, writes, external effects, and delegated-agent ownership within each step's declared scope.",
+    "- Use Flower workflows for Flower-managed transactional operations and consequential effects; routine repository edits follow the active native agent permission boundary and the user's task scope.",
+    "- When a Flower workflow is active, follow its verified ordered steps. Never bypass a declared `approval.require` step or treat conversation text as its approval evidence.",
+    "- Respect repository ownership rules. Native agent permissions do not authorize replacing generated or protected files.",
+    "- Keep reads, writes, external effects, and delegated-agent ownership within each active Flower workflow step's declared scope.",
     "- Stop and report missing capabilities; do not simulate or silently weaken them.",
     "- Resume from the verified workflow journal instead of reconstructing progress from conversation history.",
     "",

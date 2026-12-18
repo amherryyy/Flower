@@ -169,7 +169,7 @@ async function applyCleanScenario(reverseInputs = false): Promise<AppliedScenari
       generatedStateDigest: sha256(`${merged.baseDigest}:${merged.currentDigest}`)
     },
     dependencyChanges: [{
-      name: "@flower/kernel",
+      name: "@amher/kernel",
       kind: "update" as const,
       fromVersion: scenario.currentFlowerVersion,
       toVersion: scenario.targetFlowerVersion

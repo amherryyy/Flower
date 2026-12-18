@@ -41,8 +41,8 @@ function excluded(relativePath: string, patterns: RegExp[]): boolean {
   return patterns.some((pattern) => pattern.test(normalized) || pattern.test(`${normalized}/`));
 }
 
-function diagnostic(code: string, relativePath: string, message: string): Diagnostic {
-  return { code, path: normalize(relativePath), message, severity: "error" };
+function diagnostic(code: string, relativePath: string, message: string, severity: Diagnostic["severity"] = "error"): Diagnostic {
+  return { code, path: normalize(relativePath), message, severity };
 }
 
 async function discoverFiles(root: string, baseline: SecurityBaseline): Promise<string[]> {
@@ -203,7 +203,15 @@ async function scanSecrets(
       diagnostics.push(diagnostic("security.secret.environmentFile", relative, "Environment files containing local secrets must not be committed."));
     }
     const metadata = await stat(path.join(root, relative));
-    if (metadata.size > baseline.secretScan.maxFileBytes) continue;
+    if (metadata.size > baseline.secretScan.maxFileBytes) {
+      diagnostics.push(diagnostic(
+        "security.secretScan.fileTooLarge",
+        relative,
+        `File exceeds the ${baseline.secretScan.maxFileBytes}-byte secret-scan limit and was skipped.`,
+        "warning"
+      ));
+      continue;
+    }
     const content = await readFile(path.join(root, relative));
     if (content.includes(0)) continue;
     scanned += 1;
@@ -367,7 +375,7 @@ export async function checkProjectSecurity(
   ]);
   diagnostics.sort((left, right) => left.path.localeCompare(right.path) || left.code.localeCompare(right.code));
   return {
-    secure: diagnostics.length === 0,
+    secure: diagnostics.every(({ severity }) => severity !== "error"),
     diagnostics,
     summary: {
       filesScanned,

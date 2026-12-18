@@ -1,0 +1,103 @@
+{
+  "$schema": "https://flower.dev/schemas/template/v1.json",
+  "schemaVersion": 1,
+  "id": "rust-cli",
+  "version": "0.1.0",
+  "description": "Minimal stable Rust CLI starter using Cargo",
+  "stack": {
+    "language": "rust",
+    "runtime": "rust-stable",
+    "web": "none",
+    "database": "none",
+    "packageManager": "cargo"
+  },
+  "files": [
+    {
+      "source": "_gitignore",
+      "target": ".gitignore",
+      "digest": "sha256:8ce9d6d9ef888a5ff2552042d46c79220e3a68fc4260b617f08a2d922f0f139f"
+    },
+    {
+      "source": ".flower/lock.json",
+      "target": ".flower/lock.json",
+      "digest": "sha256:f120e19563892b9898339f80337b86e58b60a623a63a4ba1f9af59c245b492ff",
+      "render": true
+    },
+    {
+      "source": ".flower/ownership.json",
+      "target": ".flower/ownership.json",
+      "digest": "sha256:0b64e1193d5003dfa31a88cd1b227eba2149618a7eb9be675784dd9a894e9cdc"
+    },
+    {
+      "source": ".flower/project.json",
+      "target": ".flower/project.json",
+      "digest": "sha256:1130a7896f8bf23682a142b569ce3f9486eb9462a3260ce5b414faa70f6dc402",
+      "render": true
+    },
+    {
+      "source": "Cargo.lock",
+      "target": "Cargo.lock",
+      "digest": "sha256:5c53863574b6f845de7896a88becae1b0ba2a15c6077a0ee83b32fbd6480010a",
+      "render": true
+    },
+    {
+      "source": "Cargo.toml",
+      "target": "Cargo.toml",
+      "digest": "sha256:7b36229bda3580f38eb3bd919108b6e8736df8d8bb385ee7186ebc10e096d878",
+      "render": true
+    },
+    {
+      "source": "README.md",
+      "target": "README.md",
+      "digest": "sha256:7bc7069f62d46c335e05c2ce3b0dfa26ac2fe62f8b1fe04c68dc009b26142978",
+      "render": true
+    },
+    {
+      "source": "src/main.rs",
+      "target": "src/main.rs",
+      "digest": "sha256:a0310d9e7b3d00fec9f4216e9420c2c9b7269fd7e693f1766378acc7286723c0"
+    }
+  ],
+  "verificationScripts": [],
+  "installCommand": {
+    "executable": "cargo",
+    "args": [
+      "fetch",
+      "--locked"
+    ]
+  },
+  "verificationCommands": {
+    "tests": {
+      "executable": "cargo",
+      "args": [
+        "test",
+        "--locked"
+      ]
+    },
+    "typecheck": {
+      "executable": "cargo",
+      "args": [
+        "check",
+        "--locked"
+      ]
+    },
+    "lint": {
+      "executable": "cargo",
+      "args": [
+        "clippy",
+        "--locked",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ]
+    },
+    "build": {
+      "executable": "cargo",
+      "args": [
+        "build",
+        "--locked"
+      ]
+    }
+  }
+}

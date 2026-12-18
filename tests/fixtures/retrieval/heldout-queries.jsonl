@@ -1,0 +1,24 @@
+{"queryId":"camel","category":"paraphrase","query":"How does Flower find identifiers written in camel case?"}
+{"queryId":"stale","category":"paraphrase","query":"How does the repository tell if its local knowledge index is out of date?"}
+{"queryId":"exclude","category":"paraphrase","query":"What files and folders does indexing deliberately skip?"}
+{"queryId":"chunks","category":"paraphrase","query":"What chunk size and overlap does source indexing use?"}
+{"queryId":"approval","category":"paraphrase","query":"How are owner approvals bound to a workflow and verified before it continues?"}
+{"queryId":"symlink","category":"paraphrase","query":"How does workflow journal storage prevent symlink path escapes?"}
+{"queryId":"cache-safety","category":"paraphrase","query":"What requirements must the local knowledge cache meet before writes are allowed?"}
+{"queryId":"changed","category":"paraphrase","query":"How does Flower detect changed source files and stale the index?"}
+{"queryId":"cross-language","category":"paraphrase","query":"How does the code retrieval tokenizer split PascalCase symbols across multiple languages?"}
+{"queryId":"confidence","category":"paraphrase","query":"Does Flower treat search similarity scores as calibrated confidence?"}
+{"queryId":"evaluator","category":"paraphrase","query":"How does the retrieval evaluator measure false hits for queries without evidence?"}
+{"queryId":"security-source","category":"paraphrase","query":"What source files are treated as confidential and excluded from indexing?"}
+{"queryId":"project-memory","category":"paraphrase","query":"Where are durable project notes stored and what belongs there?"}
+{"queryId":"python-template","category":"paraphrase","query":"How is the Python FastAPI template initialized from the packed CLI?"}
+{"queryId":"rust-check","category":"paraphrase","query":"Which checks run for the Rust starter template?"}
+{"queryId":"dotnet","category":"paraphrase","query":"How does the .NET smoke require an actual test to pass?"}
+{"queryId":"ownership","category":"paraphrase","query":"Which ownership classes may modify generated files during an agent workflow?"}
+{"queryId":"adr","category":"paraphrase","query":"What policy governs Flower local package distribution?"}
+{"queryId":"ci","category":"paraphrase","query":"Which operating systems run Flower CI and what checks are included?"}
+{"queryId":"unsupported-stripe","category":"unsupported","query":"How does Flower process Stripe refunds for its billing customers?"}
+{"queryId":"unsupported-kubernetes","category":"unsupported","query":"What Kubernetes autoscaling policy does Flower deploy in production?"}
+{"queryId":"unsupported-telemetry","category":"unsupported","query":"Which cloud telemetry vendor does Flower use to report production API latency?"}
+{"queryId":"unsupported-price","category":"unsupported","query":"What is Flower's licensed annual price for enterprise support?"}
+{"queryId":"unsupported-db","category":"unsupported","query":"What backup recovery point objective does Flower guarantee?"}

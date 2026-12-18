@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
-import { access, readFile } from "node:fs/promises";
+import { access, lstat, readFile, readdir } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -12,6 +14,7 @@ import {
   InitializationError,
   LATEST_PROJECT_SCHEMA_VERSION,
   LocalReleasePackageStore,
+  LocalWorkflowJournalStore,
   LocalUpdatePlanStore,
   ModuleAddError,
   ModuleDispositionError,
@@ -27,6 +30,7 @@ import {
   applyInitPlan,
   applyUpdatePlan,
   checkProjectSecurity,
+  classifyPath,
   combineValidationResults,
   createInitPlan,
   createAdoptionPlan,
@@ -36,15 +40,26 @@ import {
   createReleasePackageUpdatePlan,
   createUpdatePlan,
   createAgentAdapterMaterializationPlan,
+  createVerificationReport,
+  createWorkflowPlan,
+  executeWorkflow,
+  loadPersistedWorkflowPlan,
   inspectAdoptionProject,
   loadAppliedAdoptionPlan,
   loadModuleCatalog,
   loadAndVerifyReleasePackage,
+  loadAndVerifyAgentSkill,
+  materializeCodexSkills,
   loadAndVerifyTemplate,
+  normalizeAdoptionExcludedPaths,
   projectSchemaVersion,
+  packageManager,
   resolveFrameworkVersion,
+  selectTaskWorkflow,
   sha256,
   spawnCommand,
+  verificationChecks,
+  workflowForRisk,
   validateDocument,
   validateModuleManifest,
   validateOwnershipManifest,
@@ -55,9 +70,20 @@ import {
   type ProjectManifest,
   type SecurityCheckResult,
   type UpdatePlan,
-  type ValidationResult
-} from "@flower/kernel";
+  type ValidationResult,
+  type WorkflowDefinition,
+  type WorkflowApprovalEvidence,
+  type WorkflowActionHandler,
+  type WorkflowRisk,
+  type VerificationCheckResult
+} from "@amher/kernel";
 import { loadAgentAdapterAdoptionContext, loadAgentAdapterCliContext, validateProjectAgentAdapters } from "./agent-adapters.js";
+import { indexProjectKnowledge, searchProjectKnowledge } from "./knowledge.js";
+import { listTechnicalSources, type TechnicalLanguage } from "./technical-sources.js";
+import { inspectCodeIntelligence, navigateTypeScriptSymbol } from "./code-intelligence.js";
+import { navigateLanguageServerSymbol, type LspLanguage } from "./language-server.js";
+import { addProjectMemory, listProjectMemory, removeProjectMemory, searchProjectMemory } from "./project-memory.js";
+import { createEngineeringTaskPlan, executeEngineeringTask, DEFAULT_ENGINEERING_STEP_TIMEOUT_MS, type EngineeringTaskConfiguration, type EngineeringTaskCommandRunner } from "./engineering-automation.js";
 
 const EXIT = {
   success: 0,
@@ -78,6 +104,11 @@ interface ParsedArguments {
   inspect: boolean;
   install: boolean;
   initializeGit: boolean;
+  fuzzy: boolean;
+  references: boolean;
+  includeUntracked: boolean;
+  includeStale: boolean;
+  delegationCompleted: boolean;
   values: Record<string, string>;
   unknownOptions: string[];
 }
@@ -89,8 +120,8 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--apply", "--release-package", "--approve"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan"]);
+const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--plan-id", "--approval-evidence", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language", "--content", "--source", "--start-line", "--end-line", "--tag", "--timeout-ms"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--include-stale", "--references", "--delegation-completed"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -120,24 +151,123 @@ function parseArguments(argv: string[]): ParsedArguments {
     inspect: argv.includes("--inspect"),
     install: !argv.includes("--skip-install"),
     initializeGit: argv.includes("--git"),
+    fuzzy: argv.includes("--fuzzy"),
+    references: argv.includes("--references"),
+    includeUntracked: argv.includes("--include-untracked"),
+    includeStale: argv.includes("--include-stale"),
+    delegationCompleted: argv.includes("--delegation-completed"),
     values,
     unknownOptions
   };
 }
 
-function schemaRoot(): string {
+function resourceRoot(): string {
   const currentFile = fileURLToPath(import.meta.url);
-  return path.resolve(path.dirname(currentFile), "../../../schemas");
+  return path.resolve(path.dirname(currentFile), "../resources");
 }
 
-function templateRoot(templateId: string): string {
-  const currentFile = fileURLToPath(import.meta.url);
-  return path.resolve(path.dirname(currentFile), "../../../templates", templateId);
+function schemaRoot(): string {
+  return path.join(resourceRoot(), "schemas");
+}
+
+function workflowRoot(): string {
+  return path.join(resourceRoot(), "workflows");
+}
+
+function localTemplatesRoot(): string {
+  return path.join(homedir(), ".flower", "templates");
+}
+
+interface TemplateListingItem {
+  id: string;
+  version: string;
+  description: string;
+  source: "bundled" | "local";
+  stack: { language: string; runtime: string; web: string; database: string; packageManager: string };
+}
+
+async function readTemplateDirectories(root: string, source: TemplateListingItem["source"], schema: object): Promise<TemplateListingItem[]> {
+  let entries: import("node:fs").Dirent[];
+  try {
+    const details = await lstat(root);
+    if (!details.isDirectory() || details.isSymbolicLink()) {
+      throw new Error(`Template library '${root}' must be a regular directory`);
+    }
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" && source === "local") return [];
+    throw error;
+  }
+  const ids = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  const templates: TemplateListingItem[] = [];
+  for (const id of ids) {
+    const rootForTemplate = path.join(root, id);
+    const verified = await loadAndVerifyTemplate(rootForTemplate, schema);
+    if (verified.manifest.id !== id) {
+      throw new Error(`${source} template directory '${id}' contains manifest '${verified.manifest.id}'`);
+    }
+    const { manifest } = verified;
+    templates.push({
+      id: manifest.id,
+      version: manifest.version,
+      description: manifest.description,
+      source,
+      stack: {
+        ...manifest.stack,
+        packageManager: manifest.stack.packageManager ?? "npm"
+      }
+    });
+  }
+  return templates;
+}
+
+async function listAvailableTemplates(): Promise<TemplateListingItem[]> {
+  const schema = await loadJson(path.join(schemaRoot(), "template", "v1.json")) as object;
+  const [bundled, local] = await Promise.all([
+    readTemplateDirectories(path.join(resourceRoot(), "templates"), "bundled", schema),
+    readTemplateDirectories(localTemplatesRoot(), "local", schema)
+  ]);
+  return [...bundled, ...local].sort((left, right) => left.id.localeCompare(right.id) || left.source.localeCompare(right.source));
+}
+
+async function hasRegularDirectory(directory: string, missingAllowed: boolean): Promise<boolean> {
+  try {
+    const details = await lstat(directory);
+    if (!details.isDirectory() || details.isSymbolicLink()) {
+      throw new Error(`Template directory '${directory}' must be a regular directory`);
+    }
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" && missingAllowed) return false;
+    throw error;
+  }
+}
+
+async function loadAvailableTemplate(templateId: string, schema: object) {
+  const bundledRoot = path.join(resourceRoot(), "templates");
+  const localRoot = localTemplatesRoot();
+  const candidates: Array<{ root: string; source: "bundled" | "local" }> = [];
+  if (await hasRegularDirectory(bundledRoot, false) && await hasRegularDirectory(path.join(bundledRoot, templateId), true)) {
+    candidates.push({ root: path.join(bundledRoot, templateId), source: "bundled" });
+  }
+  if (await hasRegularDirectory(localRoot, true) && await hasRegularDirectory(path.join(localRoot, templateId), true)) {
+    candidates.push({ root: path.join(localRoot, templateId), source: "local" });
+  }
+  if (candidates.length === 0) {
+    throw new Error(`Template '${templateId}' was not found. Run 'flower templates' to list available templates.`);
+  }
+  if (candidates.length > 1) {
+    throw new Error(`Template id '${templateId}' is present in both bundled and local libraries; rename one template so ids are unique.`);
+  }
+  const template = await loadAndVerifyTemplate(candidates[0]!.root, schema);
+  if (template.manifest.id !== templateId) {
+    throw new Error(`${candidates[0]!.source} template directory '${templateId}' contains manifest '${template.manifest.id}'`);
+  }
+  return template;
 }
 
 function defaultModuleCatalogRoot(): string {
-  const currentFile = fileURLToPath(import.meta.url);
-  return path.resolve(path.dirname(currentFile), "../../../modules");
+  return path.join(resourceRoot(), "modules");
 }
 
 function defaultProjectId(target: string): string {
@@ -204,7 +334,7 @@ function sourceDiagnostic(code: string, filePath: string, error: unknown): Valid
 async function validateFile(
   filePath: string,
   schemaPath: string,
-  kind: "project" | "ownership" | "template" | "module" | "migration" | "security" | "upload-policy" | "workflow" | "adapter-state"
+  kind: "project" | "ownership" | "template" | "module" | "migration" | "security" | "upload-policy" | "workflow" | "adapter-state" | "verification"
 ): Promise<ValidationResult> {
   try {
     const [document, schema] = await Promise.all([loadJson(filePath), loadJson(schemaPath)]);
@@ -213,6 +343,17 @@ async function validateFile(
     return validateDocument(schema as object, document, kind);
   } catch (error) {
     return sourceDiagnostic(`${kind}.read`, filePath, error);
+  }
+}
+
+async function validateOptionalVerificationFile(filePath: string): Promise<ValidationResult> {
+  try {
+    const details = await lstat(filePath);
+    if (!details.isFile() || details.isSymbolicLink()) throw new Error(`Verification manifest is not a regular file: ${filePath}`);
+    return await validateFile(filePath, path.join(schemaRoot(), "verification", "v1.json"), "verification");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { valid: true, diagnostics: [] };
+    return sourceDiagnostic("verification.read", filePath, error);
   }
 }
 
@@ -245,6 +386,8 @@ async function validateTarget(targetInput: string): Promise<ValidationResult> {
                   ? "workflow"
                   : declaredSchema === "https://flower.dev/schemas/adapter-state/v1.json"
                     ? "adapter-state"
+                    : basename === "verification.json" || declaredSchema === "https://flower.dev/schemas/verification/v1.json"
+                      ? "verification"
             : "project";
     return validateFile(
       target,
@@ -269,7 +412,8 @@ async function validateTarget(targetInput: string): Promise<ValidationResult> {
   const manifestValidation = combineValidationResults(projectResult, ownershipResult);
   if (!manifestValidation.valid) return manifestValidation;
   const projectRoot = path.dirname(controlDirectory);
-  return combineValidationResults(manifestValidation, await validateProjectAgentAdapters(projectRoot));
+  const verificationResult = await validateOptionalVerificationFile(path.join(controlDirectory, "verification.json"));
+  return combineValidationResults(manifestValidation, verificationResult, await validateProjectAgentAdapters(projectRoot));
 }
 
 function controlDirectoryFor(targetInput: string): string {
@@ -284,6 +428,280 @@ async function isReadable(filePath: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+async function doctorPackageManager(packageManagerId: string, projectRoot: string): Promise<DoctorCheck> {
+  let invocation: { executable: string; args: string[]; cwd: string };
+  if (packageManagerId === "npm") {
+    invocation = process.platform === "win32"
+      ? { executable: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", "npm.cmd", "--version"], cwd: projectRoot }
+      : { executable: "npm", args: ["--version"], cwd: projectRoot };
+  } else if (packageManagerId === "uv") {
+    invocation = { executable: "uv", args: ["--version"], cwd: projectRoot };
+  } else if (packageManagerId === "cargo") {
+    invocation = { executable: "cargo", args: ["--version"], cwd: projectRoot };
+  } else if (packageManagerId === "dotnet") {
+    invocation = { executable: "dotnet", args: ["--version"], cwd: projectRoot };
+  } else {
+    return {
+      id: "runtime.package-manager",
+      status: "warn",
+      message: `No availability probe is configured for package manager '${packageManagerId}'.`
+    };
+  }
+
+  try {
+    const result = await spawnCommand(invocation);
+    if (result.exitCode === 0) {
+      const version = result.stdout.trim() || result.stderr.trim();
+      return {
+        id: "runtime.package-manager",
+        status: "pass",
+        message: `${packageManagerId} is available${version ? ` (${version})` : ""}.`
+      };
+    }
+    return {
+      id: "runtime.package-manager",
+      status: "fail",
+      message: packageManagerUnavailableMessage(packageManagerId, `the version command exited with code ${result.exitCode}`)
+    };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const reason = code ? `the process could not be started (${code})` : "the executable could not be started";
+    return {
+      id: "runtime.package-manager",
+      status: "fail",
+      message: packageManagerUnavailableMessage(packageManagerId, reason)
+    };
+  }
+}
+
+function packageManagerUnavailableMessage(packageManagerId: string, reason: string): string {
+  if (packageManagerId === "npm") {
+    return `npm is unavailable because ${reason}. Install Node.js 22 or newer; in PowerShell, use npm.cmd if npm.ps1 is blocked by execution policy.`;
+  }
+  if (packageManagerId === "uv") {
+    return `uv is unavailable because ${reason}. Confirm 'where.exe uv.exe' returns a path; if uv is not installed, use 'winget install --id astral-sh.uv -e' and open a new terminal.`;
+  }
+  if (packageManagerId === "cargo") {
+    return `Cargo is unavailable because ${reason}. Install stable Rust with rustup, including Cargo, rustfmt, and Clippy, then open a new terminal.`;
+  }
+  return `.NET SDK is unavailable because ${reason}. Install the project-targeted .NET SDK and open a new terminal.`;
+}
+
+async function readRuntimeManifest(projectRoot: string, relativePath: string, label: string): Promise<string | DoctorCheck> {
+  const filePath = path.join(projectRoot, relativePath);
+  try {
+    const details = await lstat(filePath);
+    if (!details.isFile() || details.isSymbolicLink() || details.size > 1024 * 1024) {
+      return {
+        id: "runtime.requirement",
+        status: "fail",
+        message: `${relativePath} is not a regular file under one MiB; Flower cannot inspect the ${label} requirement.`
+      };
+    }
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        id: "runtime.requirement",
+        status: "warn",
+        message: `No ${relativePath} was found; Flower cannot determine the ${label} requirement.`
+      };
+    }
+    throw error;
+  }
+}
+
+function parseNumericVersion(value: string): [number, number, number] | undefined {
+  const match = value.match(/(?:^|\s|v)(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!match) return undefined;
+  return [Number(match[1]), Number(match[2]), Number(match[3] ?? "0")];
+}
+
+async function doctorRustRuntime(projectRoot: string, cargoAvailable: boolean): Promise<DoctorCheck> {
+  if (!cargoAvailable) {
+    return { id: "runtime.rust", status: "warn", message: "Skipped Rust checks because Cargo is unavailable." };
+  }
+  const contents = await readRuntimeManifest(projectRoot, "Cargo.toml", "Rust");
+  if (typeof contents !== "string") return { ...contents, id: "runtime.rust" };
+  const inPackageSection = contents.split(/\r?\n/).reduce<{ active: boolean; requirement?: string }>((state, line) => {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) state.active = trimmed === "[package]";
+    else if (state.active && state.requirement === undefined) {
+      const version = line.match(/^\s*rust-version\s*=\s*(["'])([^"']+)\1\s*(?:#.*)?$/)?.[2];
+      if (version !== undefined) state.requirement = version;
+    }
+    return state;
+  }, { active: false });
+  if (!inPackageSection.requirement) {
+    return { id: "runtime.rust", status: "warn", message: "Cargo.toml has no simple [package].rust-version; Flower cannot check the Rust compiler minimum." };
+  }
+  const required = parseNumericVersion(inPackageSection.requirement);
+  if (!required) {
+    return { id: "runtime.rust", status: "fail", message: "Cargo.toml has an unsupported rust-version value." };
+  }
+  try {
+    const [compiler, formatter, clippy] = await Promise.all([
+      spawnCommand({ executable: "rustc", args: ["--version"], cwd: projectRoot }),
+      spawnCommand({ executable: "cargo", args: ["fmt", "--version"], cwd: projectRoot }),
+      spawnCommand({ executable: "cargo", args: ["clippy", "--version"], cwd: projectRoot })
+    ]);
+    const actual = parseNumericVersion(compiler.stdout.trim());
+    if (compiler.exitCode !== 0 || !actual) {
+      return { id: "runtime.rust", status: "fail", message: "rustc is unavailable or returned an unrecognized version." };
+    }
+    const supported = actual[0] > required[0] || (actual[0] === required[0] && actual[1] >= required[1]);
+    if (!supported) {
+      return { id: "runtime.rust", status: "fail", message: `rustc ${actual.join(".")} is older than the project minimum ${inPackageSection.requirement}.` };
+    }
+    if (formatter.exitCode !== 0 || clippy.exitCode !== 0) {
+      return { id: "runtime.rust", status: "fail", message: "Stable rustfmt and Clippy components are required; install them with 'rustup component add rustfmt clippy'." };
+    }
+    return { id: "runtime.rust", status: "pass", message: `Rust ${compiler.stdout.trim().replace(/^rustc\s+/, "")} meets rust-version ${inPackageSection.requirement}; Cargo, rustfmt, and Clippy are available.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return { id: "runtime.rust", status: "fail", message: `Rust toolchain check could not start${code ? ` (${code})` : ""}.` };
+  }
+}
+
+async function doctorDotnetRuntime(projectRoot: string, dotnetAvailable: boolean): Promise<DoctorCheck> {
+  if (!dotnetAvailable) {
+    return { id: "runtime.dotnet", status: "warn", message: "Skipped .NET SDK compatibility checks because dotnet is unavailable." };
+  }
+  const contents = await readRuntimeManifest(projectRoot, "FlowerApp.csproj", ".NET");
+  if (typeof contents !== "string") return { ...contents, id: "runtime.dotnet" };
+  const target = contents.match(/<TargetFramework>\s*net(\d+)\.(\d+)\s*<\/TargetFramework>/i);
+  if (!target) {
+    return { id: "runtime.dotnet", status: "warn", message: "FlowerApp.csproj has no simple netX.Y TargetFramework; Flower cannot check SDK compatibility." };
+  }
+  try {
+    const sdk = await spawnCommand({ executable: "dotnet", args: ["--version"], cwd: projectRoot });
+    const actual = parseNumericVersion(sdk.stdout.trim());
+    if (sdk.exitCode !== 0 || !actual) {
+      return { id: "runtime.dotnet", status: "fail", message: "dotnet is unavailable or returned an unrecognized SDK version." };
+    }
+    const expectedMajor = Number(target[1]);
+    if (actual[0] < expectedMajor) {
+      return { id: "runtime.dotnet", status: "fail", message: `.NET SDK ${actual.join(".")} is older than target framework net${target[1]}.${target[2]}; install the .NET ${expectedMajor} SDK or newer.` };
+    }
+    return { id: "runtime.dotnet", status: "pass", message: `.NET SDK ${sdk.stdout.trim()} matches target framework net${target[1]}.${target[2]}.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return { id: "runtime.dotnet", status: "fail", message: `dotnet SDK check could not start${code ? ` (${code})` : ""}.` };
+  }
+}
+
+async function doctorGodotRuntime(projectRoot: string): Promise<DoctorCheck> {
+  const executable = process.env.GODOT_BIN ?? (process.platform === "win32" ? "godot.exe" : "godot");
+  try {
+    const result = await spawnCommand({ executable, args: ["--version"], cwd: projectRoot });
+    const actual = parseNumericVersion(result.stdout.trim());
+    if (result.exitCode !== 0 || !actual) {
+      return { id: "runtime.godot", status: "fail", message: "Godot is unavailable or returned an unrecognized version." };
+    }
+    if (actual[0] < 4) {
+      return { id: "runtime.godot", status: "fail", message: `Godot ${actual.join(".")} is older than the supported Godot 4 baseline.` };
+    }
+    return { id: "runtime.godot", status: "pass", message: `Godot ${result.stdout.trim()} meets the Godot 4 baseline.` };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const restricted = code === "EPERM" || code === "EACCES";
+    return {
+      id: "runtime.godot",
+      status: restricted ? "warn" : "fail",
+      message: `Godot toolchain check could not start${code ? ` (${code})` : ""}; install Godot 4 and make it available on PATH or set GODOT_BIN.`
+    };
+  }
+}
+
+async function doctorPythonRuntime(projectRoot: string, packageManagerAvailable: boolean): Promise<DoctorCheck> {
+  if (!packageManagerAvailable) {
+    return {
+      id: "runtime.python",
+      status: "warn",
+      message: "Skipped Python interpreter discovery because uv is unavailable."
+    };
+  }
+
+  const pyprojectPath = path.join(projectRoot, "pyproject.toml");
+  let contents: string;
+  try {
+    const details = await lstat(pyprojectPath);
+    if (!details.isFile() || details.isSymbolicLink() || details.size > 1024 * 1024) {
+      return {
+        id: "runtime.python",
+        status: "fail",
+        message: "pyproject.toml is not a regular file under one MiB; Flower cannot inspect the Python requirement."
+      };
+    }
+    contents = await readFile(pyprojectPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { id: "runtime.python", status: "warn", message: "No pyproject.toml was found; Flower cannot determine the supported Python range." };
+    }
+    throw error;
+  }
+
+  const requirement = readPythonRequirement(contents);
+  if (!requirement) {
+    return {
+      id: "runtime.python",
+      status: "warn",
+      message: "pyproject.toml has no simple [project].requires-python declaration; Flower cannot check interpreter compatibility."
+    };
+  }
+  if (!/^[0-9A-Za-z.,<>!=+*~ -]+$/.test(requirement) || requirement.startsWith("-")) {
+    return {
+      id: "runtime.python",
+      status: "fail",
+      message: "The [project].requires-python value contains unsupported characters; Flower did not pass it to uv."
+    };
+  }
+
+  try {
+    const result = await spawnCommand({
+      executable: "uv",
+      args: ["python", "find", "--system", "--no-managed-python", requirement],
+      cwd: projectRoot
+    });
+    if (result.exitCode === 0) {
+      const interpreter = result.stdout.trim().split(/\r?\n/).find(Boolean);
+      return {
+        id: "runtime.python",
+        status: "pass",
+        message: `Found system Python ${interpreter ? `at ${interpreter}` : "compatible with"} requires-python '${requirement}'.`
+      };
+    }
+    const detail = (result.stderr.trim() || result.stdout.trim()).slice(0, 300);
+    return {
+      id: "runtime.python",
+      status: "fail",
+      message: `No system Python was found for requires-python '${requirement}'.${detail ? ` uv: ${detail}` : " Install a compatible system Python and rerun Doctor."}`
+    };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return {
+      id: "runtime.python",
+      status: "fail",
+      message: `Python interpreter discovery could not start${code ? ` (${code})` : ""}. Flower did not run project code.`
+    };
+  }
+}
+
+function readPythonRequirement(pyproject: string): string | undefined {
+  let inProjectTable = false;
+  for (const line of pyproject.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      inProjectTable = trimmed === "[project]";
+      continue;
+    }
+    if (!inProjectTable) continue;
+    const match = line.match(/^\s*requires-python\s*=\s*(["'])([^"']+)\1\s*(?:#.*)?$/);
+    if (match) return match[2];
+  }
+  return undefined;
 }
 
 async function doctorTarget(targetInput: string): Promise<{
@@ -347,6 +765,26 @@ async function doctorTarget(targetInput: string): Promise<{
     status: validation.valid ? "pass" : "fail",
     message: validation.valid ? "Flower manifests are valid." : "One or more Flower manifests are invalid."
   });
+  if (validation.valid && projectReadable) {
+    const project = await loadJson(projectPath) as ProjectManifest;
+    const projectRoot = path.dirname(controlDirectory);
+    if (project.stack.runtime.toLowerCase() === "godot") {
+      checks.push(await doctorGodotRuntime(projectRoot));
+    }
+    const packageManagerCheck = project.stack.packageManager
+      ? await doctorPackageManager(project.stack.packageManager, projectRoot)
+      : undefined;
+    if (packageManagerCheck) checks.push(packageManagerCheck);
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "python" && project.stack.packageManager === "uv") {
+      checks.push(await doctorPythonRuntime(projectRoot, packageManagerCheck.status === "pass"));
+    }
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "rust" && project.stack.packageManager === "cargo") {
+      checks.push(await doctorRustRuntime(projectRoot, packageManagerCheck.status === "pass"));
+    }
+    if (packageManagerCheck && project.stack.language.toLowerCase() === "csharp" && project.stack.packageManager === "dotnet") {
+      checks.push(await doctorDotnetRuntime(projectRoot, packageManagerCheck.status === "pass"));
+    }
+  }
 
   return {
     healthy: checks.every((check) => check.status !== "fail"),
@@ -487,8 +925,9 @@ function printAdoptionPlan(plan: AdoptionPlan, json: boolean): void {
   }
   process.stdout.write(`Adoption plan ${plan.planId} is ${plan.state}.\n`);
   process.stdout.write(`Project: ${plan.project.name} (${plan.project.id}) at ${plan.projectRoot}\n`);
-  process.stdout.write(`Package manager: ${plan.packageManager}\n`);
+  process.stdout.write(`Package manager: ${plan.packageManager ?? "none detected"}\n`);
   process.stdout.write(`Existing project-owned files: ${plan.classifications.length}\n`);
+  process.stdout.write(`Explicitly excluded paths: ${plan.excludedPaths?.length ? plan.excludedPaths.join(", ") : "none"}\n`);
   process.stdout.write(`Modules requested: ${plan.modules.length ? plan.modules.join(", ") : "none"}\n`);
   process.stdout.write(`Adapters requested: ${plan.adapters.length ? plan.adapters.join(", ") : "none"}\n`);
   plan.metadata.forEach((document) => process.stdout.write(`- create ${document.path} (${document.digest})\n`));
@@ -502,20 +941,258 @@ function printHelp(): void {
   process.stdout.write("  flower validate [project-or-json-path] [--json]\n");
   process.stdout.write("  flower doctor [project-path] [--json]\n");
   process.stdout.write("  flower status [project-path] [--json]\n");
+  process.stdout.write("  flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--persist] [--json]\n");
+  process.stdout.write("  flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+  process.stdout.write("  flower verify [project-path] [--profile quick|standard|critical] [--json]\n");
   process.stdout.write("  flower update --plan [--release-package <path>] [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower update --apply <plan-id> [--approve <ids>] [--project <path>] [--json]\n");
   process.stdout.write("  flower adopt <existing-project-path> --inspect [--json]\n");
   process.stdout.write("  flower adopt <existing-project-path> [--name <name>] [--id <id>] [--json]\n");
   process.stdout.write("  flower adopt <existing-project-path> --dry-run [--name <name>] [--id <id>]\n");
-  process.stdout.write("               [--modules <ids>] [--adapters <ids>] [--catalog <path>] [--json]\n");
+  process.stdout.write("               [--modules <ids>] [--adapters <ids>] [--exclude <paths>] [--catalog <path>] [--json]\n");
   process.stdout.write("  flower security check [--project <path>] [--json]\n");
   process.stdout.write("  flower adapters sync [--project <path>] [--dry-run] [--json]\n");
-  process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template next-supabase]\n");
-  process.stdout.write("              [--package-manager npm] [--dry-run] [--skip-install] [--git] [--json]\n");
+  process.stdout.write("  flower skills sync [--project <path>] [--json]\n");
+  process.stdout.write("  flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
+  process.stdout.write("  flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+  process.stdout.write("  flower knowledge sources [--language typescript|python|rust|csharp] [--json]\n");
+  process.stdout.write("  flower code-intelligence check [--project <path>] [--json]\n");
+  process.stdout.write("  flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+  process.stdout.write("  flower memory add --project <path> --content <text> --source <tracked-path> --start-line <n> [--end-line <n>] [--tag <a,b>] [--json]\n");
+  process.stdout.write("  flower memory list|search|remove [--project <path>] [--query <text>] [--id <id>] [--include-stale] [--json]\n");
+  process.stdout.write("  flower engineering plan|verify [--project <path>] [--timeout-ms <n>] [--json]\n");
+  process.stdout.write("  flower templates [--json]\n");
+  process.stdout.write("  flower init <target> [--name <name>] [--id <id>] [--template <id>]\n");
+  process.stdout.write("              [--package-manager <id>] [--dry-run] [--skip-install] [--git] [--json]\n");
   process.stdout.write("  flower add <module> [--project <path>] [--catalog <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower remove <module> [--project <path>] [--catalog <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower eject <module> [--project <path>] [--catalog <path>] [--dry-run] [--json]\n");
 }
+
+const VERIFY_PACKAGE_SCRIPTS: Partial<Record<ReturnType<typeof verificationChecks>[number], string>> = {
+  tests: "test",
+  typecheck: "typecheck",
+  lint: "lint",
+  build: "build"
+};
+
+async function readOptionalProjectJson(projectRoot: string, relativePath: string): Promise<Record<string, unknown> | undefined> {
+  let current = projectRoot;
+  const segments = relativePath.split(/[\\/]/).filter(Boolean);
+  for (const segment of segments.slice(0, -1)) {
+    current = path.join(current, segment);
+    try {
+      const details = await lstat(current);
+      if (!details.isDirectory() || details.isSymbolicLink()) {
+        throw new Error(`Verification input directory is unsafe: ${relativePath}`);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+  const filePath = path.join(current, segments.at(-1)!);
+  try {
+    const details = await lstat(filePath);
+    if (!details.isFile() || details.isSymbolicLink() || details.size > 1024 * 1024) {
+      throw new Error(`Verification input is unsafe or exceeds one MiB: ${relativePath}`);
+    }
+    const value = JSON.parse(await readFile(filePath, "utf8")) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`Verification input must contain a JSON object: ${relativePath}`);
+    }
+    return value as Record<string, unknown>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function verifyProject(projectRootInput: string, profile: WorkflowRisk, json: boolean) {
+  const projectRoot = path.resolve(projectRootInput);
+  const rootDetails = await lstat(projectRoot);
+  if (!rootDetails.isDirectory() || rootDetails.isSymbolicLink()) throw new Error("Verification target must be a regular directory");
+  const [packageDocument, flowerProject, securityPolicy, verificationDocument] = await Promise.all([
+    readOptionalProjectJson(projectRoot, "package.json"),
+    readOptionalProjectJson(projectRoot, ".flower/project.json"),
+    readOptionalProjectJson(projectRoot, ".flower/security.json"),
+    readOptionalProjectJson(projectRoot, ".flower/verification.json")
+  ]);
+  const verificationValidation = await validateOptionalVerificationFile(path.join(projectRoot, ".flower", "verification.json"));
+  const configuredChecks = verificationDocument?.checks && typeof verificationDocument.checks === "object" && !Array.isArray(verificationDocument.checks)
+    ? verificationDocument.checks as Record<string, { executable: string; args: string[] }>
+    : {};
+  const scripts = packageDocument?.scripts && typeof packageDocument.scripts === "object" && !Array.isArray(packageDocument.scripts)
+    ? packageDocument.scripts as Record<string, unknown>
+    : {};
+  const stack = flowerProject?.stack && typeof flowerProject.stack === "object" && !Array.isArray(flowerProject.stack)
+    ? flowerProject.stack as Record<string, unknown>
+    : {};
+  const managerDeclaration = typeof stack.packageManager === "string"
+    ? stack.packageManager
+    : typeof packageDocument?.packageManager === "string"
+      ? packageDocument.packageManager.split("@")[0]
+      : undefined;
+  let packageManagerEvidence = managerDeclaration;
+  if (!packageManagerEvidence) {
+    try {
+      const lock = await lstat(path.join(projectRoot, "package-lock.json"));
+      if (lock.isFile() && !lock.isSymbolicLink()) packageManagerEvidence = "npm";
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  const results: VerificationCheckResult[] = [];
+  const requestedChecks = verificationChecks(profile);
+  for (const id of requestedChecks) {
+    if (!verificationValidation.valid && ["tests", "typecheck", "lint", "build"].includes(id)) {
+      results.push({
+        id,
+        status: "failed",
+        message: `Invalid .flower/verification.json: ${verificationValidation.diagnostics.map(({ code }) => code).join(", ")}`
+      });
+      continue;
+    }
+    const configuredCommand = configuredChecks[id];
+    if (configuredCommand && ["tests", "typecheck", "lint", "build"].includes(id)) {
+      const command = [configuredCommand.executable, ...configuredCommand.args].join(" ");
+      try {
+        const outcome = await spawnCommand({
+          executable: configuredCommand.executable,
+          args: configuredCommand.args,
+          cwd: projectRoot
+        });
+        if (!json && outcome.stdout) process.stdout.write(outcome.stdout);
+        if (!json && outcome.stderr) process.stderr.write(outcome.stderr);
+        results.push({
+          id,
+          status: outcome.exitCode === 0 ? "passed" : "failed",
+          command,
+          exitCode: outcome.exitCode,
+          ...(outcome.exitCode === 0 ? {} : { message: `Command exited with code ${outcome.exitCode}.` })
+        });
+      } catch (error) {
+        results.push({ id, status: "failed", command, message: error instanceof Error ? error.message : "Command could not be started." });
+      }
+      continue;
+    }
+    const script = VERIFY_PACKAGE_SCRIPTS[id];
+    if (script) {
+      if (typeof scripts[script] !== "string") {
+        results.push({ id, status: "skipped", message: `No package script named '${script}' is declared.` });
+        continue;
+      }
+      if (packageManagerEvidence !== "npm") {
+        results.push({
+          id,
+          status: "skipped",
+          message: packageManagerEvidence
+            ? `Package manager '${packageManagerEvidence}' is not supported by this verification runner.`
+            : "No npm package-manager declaration or lockfile was found."
+        });
+        continue;
+      }
+      const command = "npm run " + script;
+      try {
+        const outcome = await spawnCommand(packageManager("npm").runScript(projectRoot, script));
+        if (!json && outcome.stdout) process.stdout.write(outcome.stdout);
+        if (!json && outcome.stderr) process.stderr.write(outcome.stderr);
+        results.push({
+          id,
+          status: outcome.exitCode === 0 ? "passed" : "failed",
+          command,
+          exitCode: outcome.exitCode,
+          ...(outcome.exitCode === 0 ? {} : { message: `Command exited with code ${outcome.exitCode}.` })
+        });
+      } catch (error) {
+        results.push({ id, status: "failed", command, message: error instanceof Error ? error.message : "Command could not be started." });
+      }
+      continue;
+    }
+
+    if (id === "architecture") {
+      if (!flowerProject) {
+        results.push({ id, status: "skipped", message: "Project has no Flower manifest to validate." });
+      } else {
+        const validation = await validateTarget(projectRoot);
+        results.push({
+          id,
+          status: validation.valid ? "passed" : "failed",
+          command: "flower validate <project>",
+          ...(validation.valid ? {} : { message: validation.diagnostics.map(({ code }) => code).join(", ") })
+        });
+      }
+      continue;
+    }
+
+    if (id === "security") {
+      if (!securityPolicy) {
+        results.push({ id, status: "skipped", message: "Project has no Flower security baseline." });
+      } else {
+        const result = await checkProjectSecurity(
+          projectRoot,
+          await loadJson(path.join(schemaRoot(), "security", "v1.json")) as object,
+          await loadJson(path.join(schemaRoot(), "upload-policy", "v1.json")) as object
+        );
+        results.push({
+          id,
+          status: result.secure ? "passed" : "failed",
+          command: "flower security check",
+          ...(result.secure ? {} : { message: result.diagnostics.map(({ code }) => code).join(", ") })
+        });
+      }
+    }
+  }
+  const report = createVerificationReport(profile, results);
+  return { projectRoot, ...report };
+}
+
+const runEngineeringCommand: EngineeringTaskCommandRunner = (invocation, { signal }) => new Promise((resolve, reject) => {
+  const child = spawn(invocation.executable, invocation.args, {
+    cwd: invocation.cwd,
+    shell: false,
+    windowsHide: true,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  let stdout = "";
+  let stderr = "";
+  let stdoutSize = 0;
+  let stderrSize = 0;
+  const outputLimit = 8 * 1024 * 1024;
+  child.stdout?.setEncoding("utf8");
+  child.stderr?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    stdoutSize += Buffer.byteLength(chunk, "utf8");
+    if (Buffer.byteLength(stdout, "utf8") < outputLimit) stdout += chunk;
+  });
+  child.stderr?.on("data", (chunk: string) => {
+    stderrSize += Buffer.byteLength(chunk, "utf8");
+    if (Buffer.byteLength(stderr, "utf8") < outputLimit) stderr += chunk;
+  });
+  const stop = () => {
+    if (process.platform === "win32" && child.pid) {
+      const tree = spawn("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, shell: false, stdio: "ignore" });
+      tree.unref();
+    } else if (child.pid) {
+      try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+    } else {
+      child.kill();
+    }
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  child.once("error", (error) => {
+    signal.removeEventListener("abort", stop);
+    reject(error);
+  });
+  child.once("close", (code) => {
+    signal.removeEventListener("abort", stop);
+    if (stdoutSize > outputLimit) stdout = stdout.slice(0, outputLimit) + "\n[output truncated]";
+    if (stderrSize > outputLimit) stderr = stderr.slice(0, outputLimit) + "\n[output truncated]";
+    resolve({ exitCode: code ?? 1, stdout, stderr });
+  });
+  if (signal.aborted) stop();
+});
 
 async function main(): Promise<number> {
   const args = parseArguments(process.argv.slice(2));
@@ -533,6 +1210,349 @@ async function main(): Promise<number> {
   if (args.help || !args.command) {
     printHelp();
     return EXIT.success;
+  }
+
+  if (args.command === "knowledge") {
+    if (args.target === "sources") {
+      const languages: TechnicalLanguage[] = ["typescript", "python", "rust", "csharp"];
+      const languageInput = args.values.language;
+      if (
+        unsupportedValueOptions(args, ["language"]).length > 0 ||
+        args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.references || args.fuzzy || args.includeUntracked
+      ) {
+        process.stderr.write("Usage: flower knowledge sources [--language typescript|python|rust|csharp] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      if (languageInput && !languages.includes(languageInput as TechnicalLanguage)) {
+        const message = `Unsupported language '${languageInput}'. Supported languages: ${languages.join(", ")}.`;
+        if (args.json) {
+          process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-sources", state: "error", code: "knowledge.languageUnsupported", message }, null, 2)}\n`);
+        } else {
+          process.stderr.write(`${message}\n`);
+        }
+        return EXIT.invalidArguments;
+      }
+      const sources = listTechnicalSources(languageInput as TechnicalLanguage | undefined);
+      const report = {
+        schemaVersion: 1,
+        command: "knowledge-sources",
+        ...(languageInput ? { language: languageInput } : {}),
+        count: sources.length,
+        sources
+      };
+      if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      else {
+        process.stdout.write(`Official technical sources (${sources.length}):\n`);
+        sources.forEach(({ language, title, publisher, url, versionSource, versionPolicy, notes }) => {
+          process.stdout.write(`- ${language}: ${title} — ${publisher}\n`);
+          process.stdout.write(`  ${url}\n`);
+          process.stdout.write(`  Version: ${versionSource} (${versionPolicy}). ${notes}\n`);
+        });
+      }
+      return EXIT.success;
+    }
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    try {
+      if (args.target === "index") {
+        const unsupported = unsupportedValueOptions(args, ["project"]);
+        if (unsupported.length > 0 || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy) {
+          process.stderr.write("Usage: flower knowledge index [--project <path>] [--include-untracked] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await indexProjectKnowledge(projectRoot, { includeUntracked: args.includeUntracked });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-index", ...result }, null, 2)}\n`);
+        else process.stdout.write(`Indexed ${result.chunks} source-grounded passages from ${result.files} files for ${result.branch}@${result.commit.slice(0, 12)}.\nStored locally at ${result.indexPath}; skipped ${result.skippedFiles} files.\n`);
+        return EXIT.success;
+      }
+      if (args.target === "search") {
+        const unsupported = unsupportedValueOptions(args, ["project", "query", "limit"]);
+        const query = args.values.query ?? "";
+        const limitValue = args.values.limit ?? "8";
+        if (unsupported.length > 0 || !query.trim() || !/^\d+$/.test(limitValue) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.includeUntracked) {
+          process.stderr.write("Usage: flower knowledge search --query <text> [--project <path>] [--limit <n>] [--fuzzy] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await searchProjectKnowledge(projectRoot, query, { limit: Number(limitValue), fuzzy: args.fuzzy });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "knowledge-search", ...result }, null, 2)}\n`);
+        else {
+          process.stdout.write(`${result.hits.length} source-grounded results for “${result.query}” (index ${result.indexedCommit.slice(0, 12)}).${result.stale ? " The index is stale; run 'flower knowledge index'." : ""}\n`);
+          result.hits.forEach((hit, index) => {
+            process.stdout.write(`${index + 1}. ${hit.citation} [${hit.authority}; score ${hit.score.toFixed(3)}]${hit.section ? ` — ${hit.section}` : ""}\n`);
+            process.stdout.write(`   ${hit.excerpt.replace(/\s+/g, " ").slice(0, 360)}${hit.excerpt.length > 360 ? "…" : ""}\n`);
+          });
+        }
+        return EXIT.success;
+      }
+      process.stderr.write("Usage: flower knowledge index|search [options]\n");
+      return EXIT.invalidArguments;
+    } catch (error) {
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `knowledge-${args.target ?? "unknown"}`, state: "blocked", message: error instanceof Error ? error.message : "Project knowledge operation failed" }, null, 2)}\n`);
+      else process.stderr.write(`${error instanceof Error ? error.message : "Project knowledge operation failed"}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "code-intelligence") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    const commonInvalid = args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.includeUntracked || args.fuzzy;
+    if (args.target === "check") {
+      if (unsupportedValueOptions(args, ["project"]).length > 0 || commonInvalid || args.references) {
+        process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      const report = inspectCodeIntelligence(projectRoot);
+      if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      else {
+        process.stdout.write(`Code-intelligence services: ${report.available} available, ${report.missing} missing.\n`);
+        report.services.forEach(({ language, service, status, detail }) => {
+          process.stdout.write(`- ${language}: ${status} — ${service}. ${detail}\n`);
+        });
+        process.stdout.write("Missing language servers are informational; native build and test tooling may still be available.\n");
+      }
+      return EXIT.success;
+    }
+    if (args.target === "locate") {
+      const line = args.values.line && /^\d+$/.test(args.values.line) ? Number(args.values.line) : NaN;
+      const character = args.values.character && /^\d+$/.test(args.values.character) ? Number(args.values.character) : NaN;
+      if (
+        unsupportedValueOptions(args, ["project", "file", "line", "character"]).length > 0 || commonInvalid ||
+        !args.values.file || !Number.isSafeInteger(line) || !Number.isSafeInteger(character) || line < 1 || character < 1
+      ) {
+        process.stderr.write("Usage: flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      try {
+        const extension = path.extname(args.values.file).toLowerCase();
+        const language: Record<string, LspLanguage> = { ".py": "python", ".pyi": "python", ".rs": "rust", ".cs": "csharp" };
+        const report = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"].includes(extension)
+          ? await navigateTypeScriptSymbol({
+              projectRoot,
+              file: args.values.file,
+              line,
+              character,
+              references: args.references
+            })
+          : language[extension]
+            ? await navigateLanguageServerSymbol({
+                projectRoot,
+                file: args.values.file,
+                line,
+                character,
+                references: args.references,
+                language: language[extension]!
+              })
+            : (() => { throw new Error(`Code navigation does not support ${extension || "extensionless"} files.`); })();
+        if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        else if (report.status === "unavailable") process.stdout.write(`${report.language} navigation unavailable: ${report.detail ?? "language server is not available"}\n`);
+        else if (report.status === "not-found") process.stdout.write(`No ${"language" in report ? report.language : "TypeScript"} ${report.action} found at ${report.file}:${report.line}:${report.character}.\n`);
+        else {
+          process.stdout.write(`${report.action === "references" ? "References" : "Definition"} for ${report.symbol || "symbol"}:\n`);
+          report.locations.forEach(({ file, line: locationLine, character: locationCharacter, name, kind, isDefinition }) => {
+            process.stdout.write(`- ${file}:${locationLine}:${locationCharacter} ${kind} ${name}${isDefinition ? " (definition)" : ""}\n`);
+          });
+        }
+        return EXIT.success;
+      } catch (error) {
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "code-intelligence-navigate", status: "error", message: error instanceof Error ? error.message : "TypeScript navigation failed" }, null, 2)}\n`);
+        else process.stderr.write(`${error instanceof Error ? error.message : "TypeScript navigation failed"}\n`);
+        return EXIT.failure;
+      }
+    }
+    process.stderr.write("Usage: flower code-intelligence check [--project <path>] [--json]\n       flower code-intelligence locate --project <path> --file <path> --line <n> --character <n> [--references] [--json]\n");
+    return EXIT.invalidArguments;
+  }
+
+  if (args.command === "memory") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    try {
+      if (args.target === "add") {
+        const unsupported = unsupportedValueOptions(args, ["project", "content", "source", "start-line", "end-line", "tag"]);
+        const startLineText = args.values["start-line"] ?? "";
+        const endLineText = args.values["end-line"];
+        if (
+          unsupported.length > 0 || !args.values.content?.trim() || !args.values.source || !/^\d+$/.test(startLineText) ||
+          (endLineText !== undefined && !/^\d+$/.test(endLineText)) || args.dryRun || args.plan || args.inspect || args.initializeGit ||
+          !args.install || args.fuzzy || args.references || args.includeUntracked || args.includeStale
+        ) {
+          process.stderr.write("Usage: flower memory add --project <path> --content <text> --source <tracked-path> --start-line <n> [--end-line <n>] [--tag <a,b>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const result = await addProjectMemory(projectRoot, {
+          content: args.values.content,
+          source: {
+            path: args.values.source,
+            startLine: Number(startLineText),
+            ...(endLineText ? { endLine: Number(endLineText) } : {})
+          },
+          tags: args.values.tag ? commaSeparated(args.values.tag) : []
+        });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-add", state: "saved-locally", entry: result }, null, 2)}\n`);
+        else process.stdout.write(`Saved source-linked memory ${result.id} (${result.source.citation}) under local .flower storage.\n`);
+        return EXIT.success;
+      }
+      if (args.target === "list") {
+        const unsupported = unsupportedValueOptions(args, ["project"]);
+        if (unsupported.length > 0 || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked) {
+          process.stderr.write("Usage: flower memory list [--project <path>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const entries = await listProjectMemory(projectRoot);
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-list", count: entries.length, entries }, null, 2)}\n`);
+        else entries.forEach((entry) => process.stdout.write(`- ${entry.id} ${entry.source.citation}${entry.stale ? " [stale]" : ""}: ${entry.content}\n`));
+        if (!args.json && entries.length === 0) process.stdout.write("No project memory entries.\n");
+        return EXIT.success;
+      }
+      if (args.target === "search") {
+        const unsupported = unsupportedValueOptions(args, ["project", "query", "limit"]);
+        const query = args.values.query ?? "";
+        const limitValue = args.values.limit ?? "8";
+        if (unsupported.length > 0 || !query.trim() || !/^\d+$/.test(limitValue) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked) {
+          process.stderr.write("Usage: flower memory search --query <text> [--project <path>] [--limit <n>] [--include-stale] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const hits = await searchProjectMemory(projectRoot, query, { limit: Number(limitValue), includeStale: args.includeStale });
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "memory-search", query, count: hits.length, hits }, null, 2)}\n`);
+        else hits.forEach((hit) => process.stdout.write(`- ${hit.source.citation}${hit.stale ? " [stale]" : ""} (score ${hit.score}): ${hit.content}\n`));
+        return EXIT.success;
+      }
+      if (args.target === "remove") {
+        const unsupported = unsupportedValueOptions(args, ["project", "id"]);
+        if (unsupported.length > 0 || !args.values.id || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || args.fuzzy || args.references || args.includeUntracked || args.includeStale) {
+          process.stderr.write("Usage: flower memory remove --id <entry-id> [--project <path>] [--json]\n");
+          return EXIT.invalidArguments;
+        }
+        const removed = await removeProjectMemory(projectRoot, args.values.id);
+        const report = { schemaVersion: 1, command: "memory-remove", state: removed ? "removed" : "not-found", removed };
+        if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        else process.stdout.write(removed ? "Removed local project memory.\n" : "Project memory entry was not found.\n");
+        return removed ? EXIT.success : EXIT.failure;
+      }
+      process.stderr.write("Usage: flower memory add|list|search|remove [options]\n");
+      return EXIT.invalidArguments;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Project memory operation failed.";
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `memory-${args.target ?? "unknown"}`, state: "blocked", message }, null, 2)}\n`);
+      else process.stderr.write(`${message}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "engineering") {
+    const projectRoot = path.resolve(args.values.project ?? process.cwd());
+    const timeoutText = args.values["timeout-ms"];
+    if (
+      !["plan", "verify"].includes(args.target ?? "") || unsupportedValueOptions(args, ["project", "timeout-ms"]).length > 0 ||
+      (timeoutText !== undefined && !/^\d+$/.test(timeoutText)) || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install ||
+      args.fuzzy || args.references || args.includeUntracked || args.includeStale
+    ) {
+      process.stderr.write("Usage: flower engineering plan|verify [--project <path>] [--timeout-ms <n>] [--json]\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const [packageDocument, flowerProject, verificationDocument] = await Promise.all([
+        readOptionalProjectJson(projectRoot, "package.json"),
+        readOptionalProjectJson(projectRoot, ".flower/project.json"),
+        readOptionalProjectJson(projectRoot, ".flower/verification.json")
+      ]);
+      const stack = flowerProject?.stack && typeof flowerProject.stack === "object" && !Array.isArray(flowerProject.stack)
+        ? flowerProject.stack as Record<string, unknown>
+        : {};
+      const manager = typeof stack.packageManager === "string"
+        ? stack.packageManager.split("@")[0]
+        : typeof packageDocument?.packageManager === "string"
+          ? packageDocument.packageManager.split("@")[0]
+          : await readOptionalProjectJson(projectRoot, "package-lock.json") ? "npm" : undefined;
+      if (manager !== "npm") throw new Error("Flower engineering tasks currently require a project with an npm package manager.");
+      const packageScripts = packageDocument?.scripts && typeof packageDocument.scripts === "object" && !Array.isArray(packageDocument.scripts)
+        ? packageDocument.scripts as Record<string, unknown>
+        : {};
+      const checkValidation = await validateOptionalVerificationFile(path.join(projectRoot, ".flower", "verification.json"));
+      if (!checkValidation.valid) throw new Error(`Invalid .flower/verification.json: ${checkValidation.diagnostics.map(({ code }) => code).join(", ")}`);
+      const configuredChecks = verificationDocument?.checks && typeof verificationDocument.checks === "object" && !Array.isArray(verificationDocument.checks)
+        ? verificationDocument.checks as EngineeringTaskConfiguration["configuredChecks"]
+        : undefined;
+      const configuration = {
+        packageManagerId: "npm" as const,
+        packageScripts,
+        ...(configuredChecks ? { configuredChecks } : {}),
+        timeoutMs: timeoutText ? Number(timeoutText) : DEFAULT_ENGINEERING_STEP_TIMEOUT_MS
+      };
+      const plan = createEngineeringTaskPlan({ task: "verify", ...configuration });
+      if (args.target === "plan") {
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "engineering-plan", projectRoot, plan }, null, 2)}\n`);
+        else {
+          process.stdout.write(`Prepared ${plan.task} plan ${plan.planId} (${plan.digest}).\n`);
+          plan.steps.forEach((step) => process.stdout.write(`- ${step.id}: ${step.available ? step.source : "not configured"}, timeout ${step.timeoutMs} ms\n`));
+        }
+        return EXIT.success;
+      }
+      const result = await executeEngineeringTask(plan, {
+        projectRoot,
+        configuration,
+        runCommand: runEngineeringCommand
+      });
+      if (args.json) process.stdout.write(`${JSON.stringify({ projectRoot, ...result }, null, 2)}\n`);
+      else {
+        process.stdout.write(`Engineering verification ${result.status} in ${result.durationMs} ms (${result.planId}).\n`);
+        result.steps.forEach((step) => process.stdout.write(`- ${step.id}: ${step.status} (${step.elapsedMs} ms)${step.timedOut ? " [timeout]" : ""}\n`));
+      }
+      return result.status === "passed" ? EXIT.success : result.status === "blocked" ? EXIT.partial : EXIT.failure;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Engineering task failed.";
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `engineering-${args.target}`, state: "blocked", message }, null, 2)}\n`);
+      else process.stderr.write(`${message}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "skills") {
+    if (args.target !== "sync" || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install || Object.keys(args.values).some((key) => key !== "project")) {
+      process.stderr.write("Usage: flower skills sync [--project <path>] [--json]\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const root = path.resolve(args.values.project ?? process.cwd());
+      const project = await loadJson(path.join(root, ".flower", "project.json")) as ProjectManifest;
+      const ownership = await loadJson(path.join(root, ".flower", "ownership.json")) as OwnershipManifest;
+      const skillSchema = await loadJson(path.join(schemaRoot(), "skill", "v1.json")) as object;
+      const projectValidation = validateDocument(await loadJson(path.join(schemaRoot(), "project", "v1.json")) as object, project, "project");
+      const ownershipValidation = validateDocument(await loadJson(path.join(schemaRoot(), "ownership", "v1.json")) as object, ownership, "ownership");
+      if (!projectValidation.valid || !ownershipValidation.valid) throw new Error("Project or ownership metadata is invalid; no Codex skill files were changed.");
+      const skillsRoot = path.join(resourceRoot(), "skills");
+      const ids = (await readdir(skillsRoot, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      const packages = await Promise.all(ids.map((id) => loadAndVerifyAgentSkill(path.join(skillsRoot, id), skillSchema, FLOWER_VERSION, "codex")));
+      const result = await materializeCodexSkills(root, ownership, packages);
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "skills-sync", state: result.status, skills: result.skills, changedPaths: result.changedPaths }, null, 2)}\n`);
+      else process.stdout.write(`${result.status === "unchanged" ? "Codex skills are current" : "Installed Codex skills"}: ${result.skills.join(", ")}\n`);
+      return EXIT.success;
+    } catch (error) {
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: "skills-sync", state: "blocked", code: (error as { code?: string }).code ?? "skill.syncFailed", message: error instanceof Error ? error.message : "Codex skills could not be installed" }, null, 2)}\n`);
+      else process.stderr.write(`${error instanceof Error ? error.message : "Codex skills could not be installed"}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "templates") {
+    if (args.target || Object.keys(args.values).length > 0 || args.dryRun || args.plan || args.inspect || args.initializeGit || !args.install) {
+      process.stderr.write("flower templates accepts only the optional --json flag\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const templates = await listAvailableTemplates();
+      if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, templates }, null, 2)}\n`);
+      else {
+        process.stdout.write(`Available templates (${templates.length}):\n`);
+        for (const template of templates) {
+          process.stdout.write(`- ${template.id}@${template.version} [${template.source}]: ${template.description}\n`);
+          process.stdout.write(`  Stack: ${template.stack.language} / ${template.stack.runtime} / ${template.stack.web} / ${template.stack.database}\n`);
+          process.stdout.write(`  Package manager: ${template.stack.packageManager}\n`);
+        }
+      }
+      return EXIT.success;
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : "Unable to list bundled templates"}\n`);
+      return EXIT.failure;
+    }
   }
 
   if (args.inspect && args.command !== "adopt") {
@@ -563,19 +1583,22 @@ async function main(): Promise<number> {
     const templateId = args.values.template ?? "next-supabase";
     const projectId = args.values.id ?? defaultProjectId(args.target);
     const projectName = args.values.name ?? defaultProjectName(projectId);
-    const packageManagerId = args.values["package-manager"] ?? "npm";
+    const requestedPackageManager = args.values["package-manager"];
     if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(templateId)) {
       process.stderr.write("Template id must be a lowercase kebab-case identifier\n");
       return EXIT.invalidArguments;
     }
-    if (packageManagerId !== "npm") {
-      process.stderr.write(`Unsupported package manager '${packageManagerId}'. Supported package managers: npm\n`);
-      return EXIT.invalidArguments;
-    }
-
     try {
       const templateSchema = await loadJson(path.join(schemaRoot(), "template", "v1.json"));
-      const template = await loadAndVerifyTemplate(templateRoot(templateId), templateSchema as object);
+      const template = await loadAvailableTemplate(templateId, templateSchema as object);
+      const templatePackageManager = template.manifest.stack.packageManager;
+      if (templatePackageManager && requestedPackageManager && requestedPackageManager !== templatePackageManager) {
+        throw new InitializationError(
+          `Template '${templateId}' requires package manager '${templatePackageManager}'`,
+          "init.packageManagerMismatch"
+        );
+      }
+      const packageManagerId = requestedPackageManager ?? templatePackageManager ?? "npm";
       const plan = await createInitPlan({
         target: args.target,
         projectId,
@@ -921,12 +1944,205 @@ async function main(): Promise<number> {
     return result.valid ? EXIT.success : EXIT.failure;
   }
 
+  if (args.command === "workflow") {
+    if (args.target === "run" || args.target === "resume") {
+      const unsupported = unsupportedValueOptions(args, ["project", "plan-id", "task-id", "summary", "approval-evidence"]);
+      const planId = args.values["plan-id"] ?? "";
+      const taskId = args.values["task-id"] ?? "";
+      const summary = args.values.summary ?? "";
+      if (unsupported.length > 0 || !/^workflow-[a-f0-9]{12}$/.test(planId) || !taskId || !summary || args.dryRun || args.initializeGit || !args.install) {
+        process.stderr.write("Usage: flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      const projectRoot = path.resolve(args.values.project ?? process.cwd());
+      const workflowCheckResults: Array<{ check: string; status: "passed" | "failed" | "skipped"; exitCode?: number }> = [];
+      try {
+        const store = new LocalWorkflowJournalStore(projectRoot);
+        const persisted = await loadPersistedWorkflowPlan(planId, store);
+        if (!persisted) throw new Error(`No persisted workflow plan '${planId}' exists in this project.`);
+        let approvalEvidence: WorkflowApprovalEvidence[] = [];
+        if (args.values["approval-evidence"]) {
+          const raw = JSON.parse(await readFile(path.resolve(args.values["approval-evidence"]), "utf8")) as unknown;
+          if (!Array.isArray(raw)) throw new Error("Approval evidence file must contain a JSON array.");
+          approvalEvidence = raw as WorkflowApprovalEvidence[];
+        }
+        const scripts = await readOptionalProjectJson(projectRoot, "package.json");
+        const packageScripts = scripts?.scripts && typeof scripts.scripts === "object" && !Array.isArray(scripts.scripts)
+          ? scripts.scripts as Record<string, unknown>
+          : {};
+        const handlers = new Map<string, WorkflowActionHandler>([
+          ["project.validate", async () => {
+            const result = await validateTarget(projectRoot);
+            if (!result.valid) throw new Error("Project validation failed; inspect `flower validate` diagnostics.");
+            return { writes: [], externalEffects: [] };
+          }],
+          ["feature.plan", async () => ({ writes: [], externalEffects: [] })],
+          ["agent.delegate", async ({ step }) => {
+            if (!args.delegationCompleted) throw new Error("This adapter cannot invoke an agent. Complete the delegated work, then resume with --delegation-completed.");
+            const changed = spawnSync("git", ["-C", projectRoot, "diff", "HEAD", "--name-only", "-z"], { encoding: "utf8", windowsHide: true });
+            if (changed.error || changed.status !== 0) throw new Error("Could not verify delegated file changes from the local Git worktree.");
+            const paths = changed.stdout.split("\0").filter(Boolean).map((file) => file.replaceAll("\\", "/"));
+            if (paths.length === 0) throw new Error("No tracked delegated changes were found; refusing to record agent.delegate as complete.");
+            const allowed = (file: string) => step.writes.some((pattern) => pattern === "**" || pattern === file || (pattern.endsWith("/**") && file.startsWith(pattern.slice(0, -2))));
+            const outOfScope = paths.filter((file) => !allowed(file));
+            if (outOfScope.length > 0) throw new Error(`Delegated changes exceed the approved write scope: ${outOfScope.join(", ")}`);
+            return { writes: paths, externalEffects: ["agent.invoke"] };
+          }],
+          ["checks.run", async ({ step }) => {
+            const scriptForCheck: Record<string, string> = { tests: "test", typecheck: "typecheck", lint: "lint", build: "build", security: "flower:security" };
+            for (const check of step.checks ?? []) {
+              const script = scriptForCheck[check];
+              if (!script || typeof packageScripts[script] !== "string") {
+                workflowCheckResults.push({ check, status: "skipped" });
+                process.stderr.write(`Skipping unavailable workflow check '${check}'.\n`);
+                continue;
+              }
+              const invocation = packageManager("npm").runScript(projectRoot, script);
+              const command = await runEngineeringCommand(invocation, { signal: AbortSignal.timeout(DEFAULT_ENGINEERING_STEP_TIMEOUT_MS) });
+              workflowCheckResults.push({ check, status: command.exitCode === 0 ? "passed" : "failed", exitCode: command.exitCode });
+              if (command.exitCode !== 0) throw new Error(`Workflow check '${check}' failed with exit code ${command.exitCode}.`);
+            }
+            return { writes: [], externalEffects: ["process.execute"] };
+          }],
+          ["external.perform", async ({ step }) => {
+            if (!step.externalEffects.includes("network.publish")) throw new Error("CLI only verifies the approved M8 branch publication effect.");
+            const local = spawnSync("git", ["-C", projectRoot, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true });
+            if (local.error || local.status !== 0) throw new Error("Could not identify the local M8 checkpoint commit.");
+            const remoteResponse = await fetch("https://api.github.com/repos/amherryyy/Flower/git/ref/heads/codex/m8-stable-toolkit", {
+              headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" }
+            });
+            if (!remoteResponse.ok) throw new Error("Could not verify the approved M8 branch on GitHub.");
+            const remote = await remoteResponse.json() as { object?: { sha?: string }; ref?: string };
+            if (remote.ref !== "refs/heads/codex/m8-stable-toolkit" || remote.object?.sha !== local.stdout.trim()) {
+              throw new Error("The approved M8 branch is not published at the current local commit.");
+            }
+            return { writes: [], externalEffects: ["network.publish"] };
+          }],
+          ["verification.write", async () => ({ writes: [], externalEffects: [] })]
+        ]);
+        const verifyApproval = async (evidence: WorkflowApprovalEvidence): Promise<boolean> => {
+          if (evidence.provider !== "github" || evidence.planId !== planId || evidence.planDigest !== persisted.plan.digest || evidence.stepId !== "approve") return false;
+          const repository = evidence.repository.split("/");
+          if (repository.length !== 2 || repository.some((part) => !/^[A-Za-z0-9_.-]+$/.test(part))) return false;
+          const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
+          const [repoResponse, commentResponse] = await Promise.all([
+            fetch(`https://api.github.com/repos/${evidence.repository}`, { headers }),
+            fetch(`https://api.github.com/repos/${evidence.repository}/issues/comments/${evidence.commentId}`, { headers })
+          ]);
+          if (!repoResponse.ok || !commentResponse.ok) return false;
+          const repo = await repoResponse.json() as { owner?: { login?: string; id?: number } };
+          const comment = await commentResponse.json() as { body?: string; issue_url?: string; user?: { login?: string; id?: number } };
+          return repo.owner?.login === evidence.approverLogin && repo.owner.id === evidence.approverId &&
+            comment.user?.login === evidence.approverLogin && comment.user.id === evidence.approverId &&
+            comment.issue_url?.endsWith(`/issues/${evidence.issueNumber}`) === true &&
+            comment.body?.trim() === `APPROVE M8 ${planId} ${persisted.plan.digest}`;
+        };
+        const journal = await executeWorkflow(
+          persisted.plan,
+          persisted.workflow,
+          { taskId, summary },
+          handlers,
+          store,
+          { approvalEvidence, verifyApproval, ownership: JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest }
+        );
+        if (args.json) process.stdout.write(`${JSON.stringify({ command: `workflow-${args.target}`, ...journal, checks: workflowCheckResults }, null, 2)}\n`);
+        else process.stdout.write(`Workflow ${journal.status}; next step ${journal.nextStepIndex + 1}/${journal.steps.length}; plan ${journal.planId}.\n`);
+        return journal.status === "completed" ? EXIT.success : journal.status === "awaiting-approval" ? EXIT.partial : EXIT.failure;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Workflow execution failed.";
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `workflow-${args.target}`, state: "failed", message, checks: workflowCheckResults }, null, 2)}\n`);
+        else process.stderr.write(`${message}\n`);
+        return EXIT.failure;
+      }
+    }
+    if (args.target !== "select") {
+      process.stderr.write("Usage: flower workflow select|run|resume ...\n");
+      return EXIT.invalidArguments;
+    }
+    const unsupported = unsupportedValueOptions(args, ["summary", "files", "external-effects", "task-id", "project"]);
+    if (unsupported.length > 0 || !args.values.summary || args.dryRun || !args.install || args.initializeGit) {
+      process.stderr.write("flower workflow select requires --summary and accepts --files, --external-effects, --task-id, --project, --persist, and --json\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const selectedFiles = args.values.files ? commaSeparated(args.values.files) : [];
+      const externalEffects = args.values["external-effects"] ? commaSeparated(args.values["external-effects"]) : [];
+      const selection = selectTaskWorkflow({
+        summary: args.values.summary,
+        ...(selectedFiles.length > 0 ? { files: selectedFiles } : {}),
+        ...(externalEffects.length > 0 ? { externalEffects } : {})
+      });
+      const [baseWorkflow, workflowSchema] = await Promise.all([
+        loadJson(path.join(workflowRoot(), "feature.json")),
+        loadJson(path.join(schemaRoot(), "workflow", "v1.json"))
+      ]);
+      const projectRoot = path.resolve(args.values.project ?? ".");
+      const ownership = JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest;
+      const owners = [...new Set(selectedFiles.map((file) => {
+        const classification = classifyPath(ownership, file);
+        if (classification.conflict || !classification.rule) throw new Error(`Selected path has no unambiguous owner: ${file}`);
+        return classification.rule.owner;
+      }))].sort();
+      const workflow = workflowForRisk(baseWorkflow as WorkflowDefinition, selection.risk, { files: selectedFiles, owners, externalEffects });
+      const executableActions = new Set(["project.validate", "feature.plan", "approval.require", "agent.delegate", "checks.run", "verification.write", "external.perform"]);
+      const executableEffects = new Set(["agent.invoke", "process.execute", "network.publish"]);
+      for (const step of workflow.steps) {
+        if (!executableActions.has(step.action)) throw new Error(`Workflow action is not executable by this adapter: ${step.action}`);
+        const unsupported = step.externalEffects.filter((effect) => !executableEffects.has(effect));
+        if (unsupported.length > 0) throw new Error(`Workflow effects are not executable by this adapter: ${unsupported.join(", ")}`);
+      }
+      const plan = createWorkflowPlan(
+        workflowSchema as object,
+        workflow,
+        { taskId: args.values["task-id"] ?? "local-task", summary: args.values.summary },
+        ["project.validate", "feature.plan", "approval.require", "agent.delegate", "checks.run", "verification.write", "external.perform"]
+      );
+      await new LocalWorkflowJournalStore(projectRoot).savePlan({ schemaVersion: 1, plan, workflow });
+      if (args.json) process.stdout.write(`${JSON.stringify({ selection, plan, persisted: true }, null, 2)}\n`);
+      else {
+        process.stdout.write(`Selected ${selection.risk.toUpperCase()} workflow ${selection.workflowId}.\n`);
+        selection.reasons.forEach((reason) => process.stdout.write(`- ${reason}\n`));
+        if (selection.sensitiveFiles.length > 0) process.stdout.write(`Sensitive paths: ${selection.sensitiveFiles.join(", ")}\n`);
+        process.stdout.write(`Plan: ${plan.planId}\n`);
+        process.stdout.write(`Persisted: .flower/journal/workflows/${plan.planId}.plan.json\n`);
+        plan.steps.forEach((step, index) => process.stdout.write(`${index + 1}. ${step.id}: ${step.action}${step.checks ? ` [${step.checks.join(", ")}]` : ""}\n`));
+      }
+      return EXIT.success;
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : "Workflow selection failed"}\n`);
+      return EXIT.failure;
+    }
+  }
+
+  if (args.command === "verify") {
+    const unsupported = unsupportedValueOptions(args, ["profile"]);
+    const profile = args.values.profile ?? "standard";
+    if (unsupported.length > 0 || !["quick", "standard", "critical"].includes(profile) || args.dryRun || !args.install || args.initializeGit) {
+      process.stderr.write("flower verify accepts a project path, --profile quick|standard|critical, and --json\n");
+      return EXIT.invalidArguments;
+    }
+    try {
+      const report = await verifyProject(args.target ?? ".", profile as WorkflowRisk, args.json);
+      if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      else {
+        process.stdout.write(`Flower verification ${report.status} (${report.profile}).\n`);
+        report.checks.forEach(({ id, command, status, exitCode, message }) => {
+          process.stdout.write(`- ${id}: ${status}${command ? ` (${command}${exitCode === undefined ? "" : `; exit ${exitCode}`})` : ""}${message ? ` — ${message}` : ""}\n`);
+        });
+      }
+      return report.status === "passed" ? EXIT.success : EXIT.failure;
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : "Verification failed"}\n`);
+      return EXIT.failure;
+    }
+  }
+
   if (args.command === "adopt") {
     if (!args.target) {
       process.stderr.write("flower adopt requires an existing project directory\n");
       return EXIT.invalidArguments;
     }
-    const allowed = args.inspect ? [] : ["name", "id", "modules", "adapters", "catalog"];
+    const allowed = args.inspect ? [] : ["name", "id", "modules", "adapters", "exclude", "catalog"];
     const unsupported = unsupportedValueOptions(args, allowed);
     if (unsupported.length > 0 || (args.inspect && args.dryRun) || !args.install || args.initializeGit) {
       const option = unsupported[0]
@@ -945,10 +2161,12 @@ async function main(): Promise<number> {
       const projectName = args.values.name ?? defaultProjectName(projectId);
       const modules = commaSeparated(args.values.modules);
       const adapters = commaSeparated(args.values.adapters) as ("codex" | "claude" | "github-actions")[];
+      const excludedPaths = normalizeAdoptionExcludedPaths(commaSeparated(args.values.exclude));
       if (inspection.alreadyManaged) {
         const plan = await loadAppliedAdoptionPlan(args.target);
         if (plan.project.id !== projectId || plan.project.name !== projectName ||
             JSON.stringify(plan.modules) !== JSON.stringify([...new Set(modules)].sort()) ||
+            JSON.stringify(plan.excludedPaths ?? []) !== JSON.stringify([...new Set(excludedPaths)].sort()) ||
             JSON.stringify(plan.adapters) !== JSON.stringify([...new Set(adapters)].sort())) {
           throw new AdoptionApplicationError("A different adoption is already applied", "adopt.alreadyManaged");
         }
@@ -979,6 +2197,7 @@ async function main(): Promise<number> {
         flowerVersion: FLOWER_VERSION,
         modules,
         adapters: [],
+        ...(excludedPaths.length ? { excludedPaths } : {}),
         ...(moduleCatalog ? { moduleCatalog } : {})
       });
       let adapterContext;
@@ -1001,6 +2220,7 @@ async function main(): Promise<number> {
         flowerVersion: FLOWER_VERSION,
         modules,
         adapters,
+        ...(excludedPaths.length ? { excludedPaths } : {}),
         ...(moduleCatalog ? { moduleCatalog } : {}),
         ...(adapterContext ? { adapterBundle: adapterContext.bundle } : {})
       });

@@ -15,7 +15,14 @@
   ],
   "capabilities": {
     "reads": [
-      ".flower/*.json",
+      ".flower/project.json",
+      ".flower/ownership.json",
+      ".flower/adoption.json",
+      ".flower/journal/local/**",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".codex/agents/**",
+      "docs/agent-notes.md",
       "README.md",
       "FLOWER_SPEC.md",
       "docs/**/*.md",
@@ -32,15 +39,15 @@
   "provenance": {
     "kind": "first-party",
     "source": "flower-framework",
-    "revision": "bundled:0.1.0",
+    "revision": "bundled:0.2.0-preview.0",
     "author": "Flower maintainers",
-    "license": "UNLICENSED"
+    "license": "Apache-2.0"
   },
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 2261,
-      "digest": "sha256:5fc538dce49fd1c2af6e514a4a8711ac4d70cae6802454df4809edbd8e13c4f9"
+      "bytes": 5840,
+      "digest": "sha256:25c4fc0a723213810b2b7626f1145162586313f236f16550f6a4561273b5c449"
     }
   ]
 }

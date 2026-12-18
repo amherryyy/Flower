@@ -1,6 +1,6 @@
 import { lstat, mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { adoptionPlanIdentity, classifyAdoptionProject, createAdoptionMetadataDocuments, verifyAdoptionPlan } from "./adoption-plan.js";
+import { adoptionPlanIdentity, classifyAdoptionProject, createAdoptionMetadataDocuments, normalizeAdoptionExcludedPaths, verifyAdoptionPlan } from "./adoption-plan.js";
 import { agentAdapterBundleDigest, applyAgentAdapterMaterializationPlan, createAgentAdapterMaterializationPlan } from "./agent-adapter-materialization.js";
 import { createJournalEntry, writeLocalJournal } from "./journal.js";
 import { applyModuleAddPlan, createModuleAddPlan } from "./module-add.js";
@@ -27,6 +27,7 @@ interface AdoptionRecord {
   adapterComposition?: AdoptionPlan["adapterComposition"];
   classifications: AdoptionPathClassification[];
   excludedLocalRoots: string[];
+  excludedPaths?: string[];
   preconditions: AdoptionPlan["preconditions"];
 }
 
@@ -61,10 +62,12 @@ function parseRecord(value: unknown): AdoptionRecord {
       !isObject(value.project) || typeof value.project.id !== "string" || typeof value.project.name !== "string" ||
       typeof value.flowerVersion !== "string" || !isObject(value.stack) ||
       typeof value.stack.language !== "string" || typeof value.stack.runtime !== "string" ||
-      typeof value.stack.packageManager !== "string" || !Array.isArray(value.modules) ||
+      (value.stack.packageManager !== undefined && typeof value.stack.packageManager !== "string") || !Array.isArray(value.modules) ||
       !value.modules.every((entry) => typeof entry === "string") || !Array.isArray(value.adapters) ||
       !value.adapters.every((entry) => ["codex", "claude", "github-actions"].includes(String(entry))) ||
       !Array.isArray(value.classifications) || !Array.isArray(value.excludedLocalRoots) ||
+      (value.excludedPaths !== undefined && !Array.isArray(value.excludedPaths)) ||
+      (Array.isArray(value.excludedPaths) && !value.excludedPaths.every((entry) => typeof entry === "string")) ||
       !isObject(value.preconditions) || typeof value.preconditions.inspectionDigest !== "string" ||
       typeof value.preconditions.projectStateDigest !== "string") {
     throw new AdoptionApplicationError("Adoption record is invalid", "adopt.invalidRecord");
@@ -100,7 +103,7 @@ export async function loadAppliedAdoptionPlan(projectRootInput: string): Promise
     projectRoot,
     project: record.project,
     flowerVersion: record.flowerVersion,
-    packageManager: record.stack.packageManager,
+    ...(record.stack.packageManager ? { packageManager: record.stack.packageManager } : {}),
     stack: record.stack,
     modules: record.modules,
     adapters: record.adapters,
@@ -108,6 +111,7 @@ export async function loadAppliedAdoptionPlan(projectRootInput: string): Promise
     ...(record.adapterComposition ? { adapterComposition: record.adapterComposition } : {}),
     classifications: record.classifications,
     excludedLocalRoots: record.excludedLocalRoots,
+    ...(record.excludedPaths?.length ? { excludedPaths: normalizeAdoptionExcludedPaths(record.excludedPaths) } : {}),
     metadata: [],
     conflicts: [],
     preconditions: record.preconditions
@@ -184,7 +188,7 @@ export async function applyAdoptionPlan(
     return { status: "unchanged", planId: plan.planId, projectRoot: root, changedPaths: [] };
   }
 
-  const current = await classifyAdoptionProject(root);
+  const current = await classifyAdoptionProject(root, plan.excludedPaths ?? []);
   if (current.conflicts.length > 0 || JSON.stringify(current.classifications) !== JSON.stringify(plan.classifications) ||
       sha256(JSON.stringify(current.classifications)) !== plan.preconditions.projectStateDigest) {
     throw new AdoptionApplicationError("Project files changed after adoption planning", "adopt.projectChanged");

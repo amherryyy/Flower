@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "flower/engineering-automation",
+  "version": "1.2.0",
+  "purpose": "Plan and run bounded project verification with digest-bound commands, timeouts, and measured results.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [
+      "process.execute"
+    ],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 2216,
+      "digest": "sha256:76acc634c77a7fe53b007b3728f96d68c14074e578fb76304b86a4d3c9d5c70f"
+    }
+  ]
+}

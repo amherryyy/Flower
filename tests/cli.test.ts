@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sha256, type ReleasePackageManifest } from "../packages/kernel/src/index.js";
+import { createProjectKnowledgeSearchSession } from "../packages/cli/src/knowledge.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const cli = path.join(root, "packages", "cli", "dist", "index.js");
@@ -19,6 +20,33 @@ function temporaryDirectory(): string {
   return directory;
 }
 
+function temporaryWorkspaceDirectory(prefix: string): string {
+  const directory = mkdtempSync(path.join(root, prefix));
+  temporaryDirectories.push(directory);
+  return directory;
+}
+
+function localKnowledgeWorkspace(): string {
+  const target = temporaryDirectory();
+  mkdirSync(path.join(target, ".flower"), { recursive: true });
+  mkdirSync(path.join(target, "docs"), { recursive: true });
+  writeFileSync(path.join(target, ".flower", "project.json"), JSON.stringify({ schemaVersion: 1 }));
+  writeFileSync(path.join(target, ".flower", "ownership.json"), JSON.stringify({
+    version: 1,
+    rules: [{ pattern: ".flower/cache/**", owner: "local", policy: "never-commit" }]
+  }));
+  writeFileSync(path.join(target, ".gitignore"), ".flower/cache/**\n");
+  writeFileSync(path.join(target, "docs", "memory-source.md"), "# Verified project fact\n\nThe cache stays private and source linked.\n");
+  const git = (args: string[]) => {
+    const result = spawnSync("git", ["-C", target, ...args], { encoding: "utf8", windowsHide: true });
+    if (result.error || result.status !== 0) throw new Error(result.stderr || result.error?.message || "git fixture command failed");
+  };
+  git(["init", "-q"]);
+  git(["add", ".gitignore", ".flower/project.json", ".flower/ownership.json", "docs/memory-source.md"]);
+  git(["-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture", "-q"]);
+  return target;
+}
+
 function run(...args: string[]) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: root,
@@ -31,6 +59,18 @@ function enableAdapters(projectRoot: string, adapters: Record<string, boolean>):
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { adapters?: Record<string, boolean> };
   manifest.adapters = adapters;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+function setProjectFlowerVersion(projectRoot: string, version: string): void {
+  const manifestPath = path.join(projectRoot, ".flower", "project.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { flower: { version: string } };
+  manifest.flower.version = version;
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const lockPath = path.join(projectRoot, ".flower", "lock.json");
+  const lock = JSON.parse(readFileSync(lockPath, "utf8")) as { flowerVersion: string };
+  lock.flowerVersion = version;
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
 }
 
 function releasePackageFixture(): string {
@@ -73,7 +113,126 @@ describe("flower CLI", () => {
   it("prints its version", () => {
     const result = run("--version");
     expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe("0.1.0");
+    expect(result.stdout.trim()).toBe("0.2.0-preview.0");
+  });
+
+  it("selects a risk-matched workflow and returns a digest-bound plan", () => {
+    const quick = run("workflow", "select", "--summary", "Fix copy", "--files", "FLOWER_AGENTIC_SPEC.md", "--json");
+    expect(quick.status).toBe(0);
+    const quickResult = JSON.parse(quick.stdout) as {
+      selection: { risk: string; workflowId: string };
+      plan: { workflow: { id: string; digest: string }; planId: string; steps: Array<{ id: string; action: string }> };
+      persisted: boolean;
+    };
+    expect(quickResult.selection).toEqual(expect.objectContaining({ risk: "quick", workflowId: "feature-quick" }));
+    expect(quickResult.plan.workflow.id).toBe("feature-quick");
+    expect(quickResult.plan.steps.some(({ action }) => action === "approval.require")).toBe(false);
+    expect(quickResult.persisted).toBe(true);
+
+    const critical = run("workflow", "select", "--summary", "Change authentication", "--files", "agentic/skills/auth/session.ts", "--json");
+    expect(critical.status).toBe(0);
+    const criticalPlan = JSON.parse(critical.stdout) as { plan: { steps: Array<{ action: string }> } };
+    expect(criticalPlan.plan.steps.some(({ action }) => action === "approval.require")).toBe(true);
+  });
+
+  it("exposes digest-bound workflow execution and recovery commands", () => {
+    const help = run("--help");
+    expect(help.stdout).toContain("workflow run|resume --plan-id");
+    for (const command of ["run", "resume"]) {
+      const result = run("workflow", command, "--plan-id", "invalid", "--task-id", "m8", "--summary", "resume a workflow");
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("workflow run|resume");
+    }
+  });
+
+  it("runs only declared scripts and marks missing profile checks as incomplete", () => {
+    const target = path.join(temporaryDirectory(), "verification-project");
+    mkdirSync(target);
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "verification-project",
+      packageManager: "npm@10.0.0",
+      scripts: {
+        test: "node -e \"process.exit(0)\"",
+        typecheck: "node -e \"process.exit(0)\""
+      }
+    }));
+    const result = run("verify", target, "--profile", "standard", "--json");
+    expect(result.status).toBe(1);
+    const report = JSON.parse(result.stdout) as {
+      status: string;
+      checks: Array<{ id: string; status: string; command?: string }>;
+    };
+    expect(report.status).toBe("incomplete");
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "tests", status: "passed", command: "npm run test" }));
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "typecheck", status: "passed", command: "npm run typecheck" }));
+    expect(report.checks).toContainEqual(expect.objectContaining({ id: "lint", status: "skipped" }));
+  });
+
+  it("fails verification when a declared test script fails", () => {
+    const target = path.join(temporaryDirectory(), "failing-verification-project");
+    mkdirSync(target);
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "failing-verification-project",
+      packageManager: "npm@10.0.0",
+      scripts: { test: "node -e \"process.exit(4)\"" }
+    }));
+    const result = run("verify", target, "--profile", "quick", "--json");
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({
+      status: "failed",
+      checks: [expect.objectContaining({ id: "tests", status: "failed", exitCode: 4 })]
+    }));
+  });
+
+  it("stores project memory locally with citations and excludes stale entries from search by default", () => {
+    const target = localKnowledgeWorkspace();
+    const saved = run("memory", "add", "--project", target, "--content", "The local cache stays private.", "--source", "docs/memory-source.md", "--start-line", "3", "--tag", "privacy,verified", "--json");
+    expect(saved.status).toBe(0);
+    const savedEntry = JSON.parse(saved.stdout) as { entry: { id: string; source: { citation: string } } };
+    expect(savedEntry.entry.source.citation).toBe("docs/memory-source.md:3-3");
+
+    const search = run("memory", "search", "--project", target, "--query", "private cache", "--json");
+    expect(search.status).toBe(0);
+    expect(JSON.parse(search.stdout).hits).toEqual([expect.objectContaining({ source: expect.objectContaining({ citation: "docs/memory-source.md:3-3" }), stale: false })]);
+    const memoryCache = readFileSync(path.join(target, ".flower", "cache", "project-memory.json"), "utf8");
+    expect(memoryCache).not.toContain("The cache stays private and source linked.");
+    const clean = spawnSync("git", ["-C", target, "status", "--porcelain"], { encoding: "utf8", windowsHide: true });
+    expect(clean.stdout.trim()).toBe("");
+
+    writeFileSync(path.join(target, "docs", "memory-source.md"), "# Verified project fact\n\nThe cache now changed.\n");
+    const staleSearch = run("memory", "search", "--project", target, "--query", "private cache", "--json");
+    expect(JSON.parse(staleSearch.stdout).hits).toEqual([]);
+    const includeStale = run("memory", "search", "--project", target, "--query", "private cache", "--include-stale", "--json");
+    expect(JSON.parse(includeStale.stdout).hits[0]).toMatchObject({ stale: true, source: { citation: "docs/memory-source.md:3-3" } });
+
+    const removed = run("memory", "remove", "--project", target, "--id", savedEntry.entry.id, "--json");
+    expect(removed.status).toBe(0);
+    expect(JSON.parse(removed.stdout).state).toBe("removed");
+  });
+
+  it("plans and executes only declared engineering checks without exposing captured command output", () => {
+    const target = temporaryDirectory();
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({
+      name: "engineering-fixture",
+      packageManager: "npm@10.0.0",
+      scripts: {
+        test: "node -e \"process.stdout.write('private output')\"",
+        typecheck: "node -e \"process.exit(0)\""
+      }
+    }));
+    const plan = run("engineering", "plan", "--project", target, "--json");
+    expect(plan.status).toBe(0);
+    const planReport = JSON.parse(plan.stdout) as { plan: { planId: string; steps: Array<{ id: string; available: boolean }> } };
+    expect(planReport.plan.steps).toContainEqual(expect.objectContaining({ id: "tests", available: true }));
+
+    const verify = run("engineering", "verify", "--project", target, "--timeout-ms", "60000", "--json");
+    expect(verify.status).toBe(0);
+    const report = JSON.parse(verify.stdout) as { status: string; summary: { passed: number; skipped: number }; steps: Array<{ id: string; status: string; stdoutBytes?: number }> };
+    expect(report.status).toBe("passed");
+    expect(report.summary.passed).toBe(2);
+    expect(report.summary.skipped).toBe(3);
+    expect(report.steps.find(({ id }) => id === "tests")?.stdoutBytes).toBeGreaterThan(0);
+    expect(verify.stdout).not.toContain("private output");
   });
 
   it("validates a project directory", () => {
@@ -90,7 +249,7 @@ describe("flower CLI", () => {
     expect(output.diagnostics.length).toBeGreaterThan(0);
   });
 
-  it("reports semantic ownership conflicts", () => {
+  it("reports project ownership conflicts", () => {
     const result = run("validate", "tests/fixtures/conflicting-ownership");
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("ownership.patternConflict");
@@ -196,6 +355,22 @@ describe("flower CLI", () => {
       owner: "project",
       policy: "never-overwrite"
     }));
+    expect(() => readFileSync(path.join(target, ".flower", "project.json"))).toThrow();
+  });
+
+  it("accepts digest-bound adoption path exclusions", () => {
+    const target = temporaryDirectory();
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({ name: "existing-app", packageManager: "npm@11" }));
+    writeFileSync(path.join(target, "package-lock.json"), "{}\n");
+    mkdirSync(path.join(target, "output"));
+    writeFileSync(path.join(target, "output", "large-local-result.json"), "preserved\n");
+
+    const result = run("adopt", target, "--dry-run", "--exclude", "output", "--json");
+    expect(result.status).toBe(0);
+    const output = JSON.parse(result.stdout) as { excludedPaths: string[]; classifications: Array<{ path: string }> };
+    expect(output.excludedPaths).toEqual(["output"]);
+    expect(output.classifications.some(({ path: filePath }) => filePath.startsWith("output/"))).toBe(false);
+    expect(readFileSync(path.join(target, "output", "large-local-result.json"), "utf8")).toBe("preserved\n");
     expect(() => readFileSync(path.join(target, ".flower", "project.json"))).toThrow();
   });
 
@@ -390,6 +565,102 @@ describe("flower CLI", () => {
     expect(project.project.name).toBe("Created App");
   });
 
+  it("indexes tracked project knowledge locally and returns cited, freshness-aware results", async () => {
+    const target = path.join(temporaryDirectory(), "knowledge-project");
+    expect(run("init", target, "--name", "Knowledge Project", "--skip-install", "--git").status).toBe(0);
+    const notesPath = path.join(target, "docs", "agent-notes.md");
+    mkdirSync(path.dirname(notesPath), { recursive: true });
+    writeFileSync(notesPath, "# Release evidence\n\nThe verified deployment uses immutable regional artifact attestations and a staged rollback window.\n");
+    const auditPath = path.join(target, "design", "current-build-audit.md");
+    mkdirSync(path.dirname(auditPath), { recursive: true });
+    writeFileSync(auditPath, "# Seed bell transfer audit\n\nA seed bell save write failure leaves the object in place and shows a retry prompt.\n");
+    const longReferencePath = path.join(target, "docs", "large-reference.md");
+    const longReference = Array.from({ length: 100 }, (_, index) =>
+      index === 8 || index === 70
+        ? "The immutable regional certificate verifies deployment."
+        : `Supporting context line ${index + 1}.`
+    ).join("\n");
+    writeFileSync(longReferencePath, `# Large reference\n\n${longReference}\n`);
+    const symbolSources = [
+      ["src/account.ts", "export function getUserProfile(): string {\n  return \"ready\";\n}\n"],
+      ["src/account.py", "def get_user_profile():\n    return \"ready\"\n"],
+      ["src/account.rs", "fn get_user_profile() -> &'static str {\n    \"ready\"\n}\n"],
+      ["src/Account.cs", "public class Account {\n    public static string GetUserProfile() => \"ready\";\n}\n"]
+    ] as const;
+    for (const [relativePath, source] of symbolSources) {
+      const sourcePath = path.join(target, relativePath);
+      mkdirSync(path.dirname(sourcePath), { recursive: true });
+      writeFileSync(sourcePath, source);
+    }
+    writeFileSync(path.join(target, "seed_bell_test.gd"), "func test_seed_bell_save_retry() -> void:\n\tassert_true(true)\n\t# seed bell save write failure leaves the object in place\n");
+    const add = spawnSync("git", ["-C", target, "add", "-A"], { encoding: "utf8" });
+    expect(add.status).toBe(0);
+    const commit = spawnSync("git", ["-C", target, "-c", "user.name=Flower Test", "-c", "user.email=flower-test@example.invalid", "commit", "-m", "fixture"], { encoding: "utf8" });
+    expect(commit.status).toBe(0);
+
+    const inMemory = await createProjectKnowledgeSearchSession(target);
+    expect(inMemory.files).toBeGreaterThan(0);
+    expect(inMemory.chunks).toBeGreaterThan(0);
+    expect(inMemory.search("immutable regional artifact attestations").hits[0]?.excerpt).toContain("immutable regional artifact attestations");
+    expect(existsSync(path.join(target, ".flower", "cache"))).toBe(false);
+
+    const indexed = run("knowledge", "index", "--project", target, "--json");
+    expect(indexed.status).toBe(0);
+    const indexResult = JSON.parse(indexed.stdout) as { files: number; chunks: number; trackedFilesOnly: boolean };
+    expect(indexResult.files).toBeGreaterThan(0);
+    expect(indexResult.chunks).toBeGreaterThan(0);
+    expect(indexResult.trackedFilesOnly).toBe(true);
+    const storedIndex = JSON.parse(readFileSync(path.join(target, ".flower/cache/knowledge-index.json"), "utf8")) as { index: { builderVersion: number } };
+    expect(storedIndex.index.builderVersion).toBe(2);
+
+    const searched = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
+    expect(searched.status).toBe(0);
+    const result = JSON.parse(searched.stdout) as { stale: boolean; hits: Array<{ citation: string; authority: string; excerpt: string }> };
+    expect(result.stale).toBe(false);
+    expect(result.hits[0]).toEqual(expect.objectContaining({ citation: "docs/agent-notes.md:1-4", authority: "project memory" }));
+    expect(result.hits[0]?.excerpt).toContain("immutable regional artifact attestations");
+
+    const authority = run("knowledge", "search", "--project", target, "--query", "seed bell save write failure retry prompt", "--json");
+    expect(authority.status).toBe(0);
+    const authorityResult = JSON.parse(authority.stdout) as { hits: Array<{ path: string; authority: string }> };
+    expect(authorityResult.hits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "design/current-build-audit.md", authority: "verification record" }),
+      expect.objectContaining({ path: "seed_bell_test.gd", authority: "behavior evidence" })
+    ]));
+
+    const codeSymbols = run("knowledge", "search", "--project", target, "--query", "user profile", "--limit", "50", "--json");
+    expect(codeSymbols.status).toBe(0);
+    const codeResults = JSON.parse(codeSymbols.stdout) as { hits: Array<{ path: string; citation: string }> };
+    const symbolHits = new Map(codeResults.hits.map((hit) => [hit.path, hit.citation]));
+    for (const [relativePath] of symbolSources) {
+      expect(symbolHits.get(relativePath)).toMatch(new RegExp(`^${relativePath.replaceAll("/", "\\/")}:\\d+-\\d+$`));
+    }
+    const diverse = run("knowledge", "search", "--project", target, "--query", "immutable regional certificate deployment", "--limit", "50", "--json");
+    expect(diverse.status).toBe(0);
+    const diverseHits = (JSON.parse(diverse.stdout) as { hits: Array<{ path: string }> }).hits;
+    expect(diverseHits.some((hit) => hit.path === "docs/large-reference.md")).toBe(true);
+    expect(new Set(diverseHits.map((hit) => hit.path)).size).toBe(diverseHits.length);
+
+    writeFileSync(notesPath, "# Release evidence\n\nThe deployment now uses a signed regional artifact attestation and staged rollback window.\n");
+    const stale = run("knowledge", "search", "--project", target, "--query", "immutable regional artifact attestations", "--json");
+    expect(stale.status).toBe(0);
+    expect(JSON.parse(stale.stdout)).toEqual(expect.objectContaining({ stale: true }));
+
+    const fixedMtime = new Date("2020-01-01T00:00:00.000Z");
+    utimesSync(notesPath, fixedMtime, fixedMtime);
+    const reindexed = run("knowledge", "index", "--project", target, "--json");
+    expect(reindexed.status).toBe(0);
+    const indexedMtime = statSync(notesPath).mtimeMs;
+    const sameLengthEdit = readFileSync(notesPath, "utf8").replace("regional", "terminal");
+    expect(sameLengthEdit).not.toBe(readFileSync(notesPath, "utf8"));
+    writeFileSync(notesPath, sameLengthEdit);
+    utimesSync(notesPath, fixedMtime, fixedMtime);
+    expect(statSync(notesPath).mtimeMs).toBe(indexedMtime);
+    const sameMetadataStale = run("knowledge", "search", "--project", target, "--query", "signed terminal artifact attestation", "--json");
+    expect(sameMetadataStale.status).toBe(0);
+    expect(JSON.parse(sameMetadataStale.stdout)).toEqual(expect.objectContaining({ stale: true }));
+  });
+
   it("refuses a non-empty initialization target without changing it", () => {
     const target = temporaryDirectory();
     const sentinel = path.join(target, "keep.txt");
@@ -398,6 +669,77 @@ describe("flower CLI", () => {
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({ code: "init.targetNotEmpty" }));
     expect(readFileSync(sentinel, "utf8")).toBe("keep\n");
+  });
+
+  it("reports language-service availability without making optional servers a project failure", () => {
+    const result = run("code-intelligence", "check", "--project", ".", "--json");
+    expect(result.status).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      command: string;
+      services: Array<{ id: string; status: string; detail: string }>;
+    };
+    expect(report.command).toBe("code-intelligence-check");
+    expect(report.services.map(({ id }) => id)).toEqual(["typescript", "python", "rust", "csharp"]);
+    expect(report.services.every(({ status, detail }) => ["available", "missing"].includes(status) && detail.length > 0)).toBe(true);
+  });
+
+  it("lists authoritative technical sources with their version selectors", () => {
+    const result = run("knowledge", "sources", "--language", "typescript", "--json");
+    expect(result.status).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      command: string;
+      language?: string;
+      count: number;
+      sources: Array<{ language: string; authority: string; versionSource: string; versionPolicy: string }>;
+    };
+    expect(report.command).toBe("knowledge-sources");
+    expect(report.language).toBe("typescript");
+    expect(report.count).toBeGreaterThan(0);
+    expect(report.sources.every((source) => source.language === "typescript" && source.authority === "official" && source.versionSource.length > 0 && source.versionPolicy.length > 0)).toBe(true);
+  });
+
+  it("returns a truthful error for an unknown technical-source language", () => {
+    const result = run("knowledge", "sources", "--language", "go", "--json");
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stdout)).toEqual(expect.objectContaining({
+      command: "knowledge-sources",
+      state: "error",
+      code: "knowledge.languageUnsupported",
+      message: expect.stringContaining("Supported languages: typescript, python, rust, csharp")
+    }));
+  });
+
+  it("locates TypeScript definitions and references through the CLI", () => {
+    const target = temporaryWorkspaceDirectory(".flower-cli-code-intelligence-");
+    mkdirSync(path.join(target, "src"), { recursive: true });
+    writeFileSync(path.join(target, "package.json"), JSON.stringify({ name: "cli-code-intelligence-fixture" }));
+    writeFileSync(path.join(target, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { target: "ES2022", module: "commonjs", moduleResolution: "node", strict: true },
+      include: ["src/**/*.ts"]
+    }));
+    writeFileSync(path.join(target, "src", "value.ts"), "export function readValue(): number { return 7; }\n");
+    writeFileSync(path.join(target, "src", "index.ts"), "import { readValue } from \"./value\";\nexport const value = readValue();\n");
+
+    const definition = run("code-intelligence", "locate", "--project", target, "--file", "src/index.ts", "--line", "2", "--character", "22", "--json");
+    expect(definition.status).toBe(0);
+    expect(JSON.parse(definition.stdout)).toEqual(expect.objectContaining({
+      command: "code-intelligence-navigate",
+      action: "definition",
+      status: "found",
+      symbol: "readValue",
+      locations: [expect.objectContaining({ file: "src/value.ts", line: 1, name: "readValue" })]
+    }));
+
+    const references = run("code-intelligence", "locate", "--project", target, "--file", "src/index.ts", "--line", "2", "--character", "22", "--references", "--json");
+    expect(references.status).toBe(0);
+    expect(JSON.parse(references.stdout)).toEqual(expect.objectContaining({
+      action: "references",
+      status: "found",
+      locations: expect.arrayContaining([
+        expect.objectContaining({ file: "src/value.ts", isDefinition: true }),
+        expect.objectContaining({ file: "src/index.ts", line: 2, isDefinition: false })
+      ])
+    }));
   });
 
   it("rejects unknown initialization options", () => {
@@ -563,8 +905,8 @@ describe("flower CLI", () => {
     expect(output.persisted).toBe(true);
     expect(output.plan).toEqual(expect.objectContaining({
       state: "unchanged",
-      currentVersion: "0.1.0",
-      targetVersion: "0.1.0"
+      currentVersion: "0.2.0-preview.0",
+      targetVersion: "0.2.0-preview.0"
     }));
     expect(readFileSync(output.persistedPath, "utf8")).toContain(output.plan.planId);
 
@@ -594,6 +936,7 @@ describe("flower CLI", () => {
     const target = path.join(temporaryDirectory(), "package-update-project");
     const release = releasePackageFixture();
     expect(run("init", target, "--name", "Package Update", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
 
     const planned = run("update", "--plan", "--release-package", release, "--project", target, "--json");
     expect(planned.status).toBe(0);
@@ -628,6 +971,7 @@ describe("flower CLI", () => {
     const dryRunTarget = path.join(temporaryDirectory(), "package-dry-run");
     const release = releasePackageFixture();
     expect(run("init", dryRunTarget, "--name", "Package Dry Run", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(dryRunTarget, "0.1.0");
     const dryRun = run("update", "--plan", "--release-package", release, "--project", dryRunTarget, "--dry-run", "--json");
     expect(dryRun.status).toBe(0);
     expect(JSON.parse(dryRun.stdout)).toEqual(expect.objectContaining({ persisted: false }));
@@ -635,6 +979,7 @@ describe("flower CLI", () => {
 
     const target = path.join(temporaryDirectory(), "package-missing-cache");
     expect(run("init", target, "--name", "Package Missing Cache", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
     const planned = JSON.parse(run("update", "--plan", "--release-package", release, "--project", target, "--json").stdout) as {
       plan: { planId: string };
       cachedPackagePath: string;
@@ -649,6 +994,7 @@ describe("flower CLI", () => {
     const target = path.join(temporaryDirectory(), "package-corrupt-cache");
     const release = releasePackageFixture();
     expect(run("init", target, "--name", "Package Corrupt Cache", "--skip-install").status).toBe(0);
+    setProjectFlowerVersion(target, "0.1.0");
     const planned = JSON.parse(run("update", "--plan", "--release-package", release, "--project", target, "--json").stdout) as {
       plan: { planId: string };
       cachedPackagePath: string;

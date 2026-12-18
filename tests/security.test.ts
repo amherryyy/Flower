@@ -89,6 +89,18 @@ describe("offline security baseline", () => {
     expect(JSON.stringify(result)).not.toContain("ghp_A");
   });
 
+  it("reports files skipped by the configured secret-scan size limit", async () => {
+    const directory = project();
+    writeFileSync(path.join(directory, "large-source.ts"), Buffer.alloc(1048577, 0x61));
+    const result = await checkProjectSecurity(directory, await schema());
+    expect(result.secure).toBe(true);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: "security.secretScan.fileTooLarge",
+      path: "large-source.ts",
+      severity: "warning"
+    }));
+  });
+
   it("enforces lockfile integrity and the declared license allowlist", async () => {
     const directory = project();
     writeFileSync(path.join(directory, "package-lock.json"), JSON.stringify({

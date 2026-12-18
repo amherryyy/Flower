@@ -19,6 +19,19 @@ describe("project manifest validation", () => {
     });
   });
 
+  it("accepts projects that do not use a package manager", async () => {
+    const schema = await json("../schemas/project/v1.json");
+    const document = await json("./fixtures/valid-project/.flower/project.json") as {
+      stack: Record<string, unknown>;
+    };
+    delete document.stack.packageManager;
+
+    expect(validateDocument(schema as object, document, "project")).toEqual({
+      valid: true,
+      diagnostics: []
+    });
+  });
+
   it("returns stable diagnostics for an invalid project", async () => {
     const [schema, document] = await Promise.all([
       json("../schemas/project/v1.json"),

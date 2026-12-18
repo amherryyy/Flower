@@ -10,6 +10,7 @@
     { "pattern": ".flower/cache/**", "owner": "local", "policy": "never-commit" },
     { "pattern": ".flower/journal/local/**", "owner": "local", "policy": "never-commit" },
     { "pattern": ".flower/journal/workflows/**", "owner": "local", "policy": "never-commit" },
+    { "pattern": ".agents/skills/**", "owner": "generated", "policy": "replace-if-unmodified" },
     { "pattern": "AGENTS.md", "owner": "generated", "policy": "replace-if-unmodified" },
     { "pattern": "CLAUDE.md", "owner": "generated", "policy": "replace-if-unmodified" },
     { "pattern": ".github/workflows/flower-generated.yml", "owner": "generated", "policy": "replace-if-unmodified" },

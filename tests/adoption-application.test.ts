@@ -127,6 +127,70 @@ describe("F7 adoption application", () => {
     await expect(readFile(path.join(directory, ".flower", "project.json"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("keeps excluded subtree out of the digest while still blocking stale included files", async () => {
+    const directory = await root();
+    await mkdir(path.join(directory, "output"));
+    await writeFile(path.join(directory, "output", "private.json"), "before\n");
+    const inspection = await inspectAdoptionProject(directory, noGit);
+    const adoptionPlan = await createAdoptionPlan(inspection, {
+      projectId: "existing-app",
+      projectName: "Existing App",
+      flowerVersion: "0.1.0",
+      excludedPaths: ["output"]
+    });
+
+    await writeFile(path.join(directory, "output", "private.json"), "after\n");
+    const result = await applyAdoptionPlan(adoptionPlan, await applicationOptions());
+    expect(result.status).toBe("completed");
+    expect(await readFile(path.join(directory, "output", "private.json"), "utf8")).toBe("after\n");
+    expect(await json(path.join(directory, ".flower", "adoption.json"))).toEqual(
+      expect.objectContaining({ excludedPaths: ["output"] })
+    );
+    await expect(loadAppliedAdoptionPlan(directory)).resolves.toEqual(adoptionPlan);
+
+    const staleDirectory = await root();
+    await mkdir(path.join(staleDirectory, "output"));
+    await writeFile(path.join(staleDirectory, "output", "private.json"), "before\n");
+    const staleInspection = await inspectAdoptionProject(staleDirectory, noGit);
+    const stalePlan = await createAdoptionPlan(staleInspection, {
+      projectId: "existing-app",
+      projectName: "Existing App",
+      flowerVersion: "0.1.0",
+      excludedPaths: ["output"]
+    });
+    await writeFile(path.join(staleDirectory, "src", "app.ts"), "export const existing = false;\n");
+    await expect(applyAdoptionPlan(stalePlan, await applicationOptions())).rejects.toEqual(
+      expect.objectContaining({ code: "adopt.projectChanged" })
+    );
+    await expect(readFile(path.join(staleDirectory, ".flower", "project.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("adopts a Godot project transactionally without adding a package manager", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "flower-adopt-godot-"));
+    temporaryDirectories.push(directory);
+    await writeFile(path.join(directory, "project.godot"), "config_version=5\n");
+    await writeFile(path.join(directory, "main.gd"), "extends Node\n");
+    const inspection = await inspectAdoptionProject(directory, noGit);
+    const adoptionPlan = await createAdoptionPlan(inspection, {
+      projectId: "godot-game",
+      projectName: "Godot Game",
+      flowerVersion: "0.1.0"
+    });
+
+    const result = await applyAdoptionPlan(adoptionPlan, await applicationOptions());
+    const project = await json(path.join(directory, ".flower", "project.json")) as ProjectManifest;
+
+    expect(result.status).toBe("completed");
+    expect(result.changedPaths).toEqual([
+      ".flower/project.json",
+      ".flower/ownership.json",
+      ".flower/lock.json",
+      ".flower/adoption.json"
+    ]);
+    expect(project.stack).toEqual({ language: "gdscript", runtime: "godot" });
+    await expect(loadAppliedAdoptionPlan(directory)).resolves.toEqual(adoptionPlan);
+  });
+
   it("rolls back all Flower state when a metadata write or completion journal fails", async () => {
     const writeFailureRoot = await root();
     const writeFailurePlan = await plan(writeFailureRoot);

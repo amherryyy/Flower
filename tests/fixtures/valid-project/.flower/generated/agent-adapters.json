@@ -6,8 +6,8 @@
     {
       "adapter": "codex",
       "path": "AGENTS.md",
-      "inputDigest": "sha256:c591a0268e572b2fd42af9be98028368f60419bd2013690c8c18345032ce23aa",
-      "outputDigest": "sha256:e676e32750ab8bad4fadbfaa84244163d70b4e8096898a0524cc5240f885464e"
+      "inputDigest": "sha256:1115376f34e7a1a1f69be814c78e30a9688ecf7b9e3a409066974467ff583095",
+      "outputDigest": "sha256:402b7c4fe416f1a33c7c0bf79568ad13ce8de7592466878df8e0b53f5243ddcc"
     }
   ]
 }

@@ -47,8 +47,8 @@ function updateInput(): UpdatePlanInput {
       generatedStateDigest: digest("generated-state")
     },
     dependencyChanges: [
-      { name: "@flower/kernel", kind: "update", fromVersion: "0.1.0", toVersion: "0.2.0" },
-      { name: "@flower/config", kind: "add", toVersion: "0.2.0" }
+      { name: "@amher/kernel", kind: "update", fromVersion: "0.1.0", toVersion: "0.2.0" },
+      { name: "@amher/config", kind: "add", toVersion: "0.2.0" }
     ],
     manifestMigrations: [
       { id: "project-v1-v2", manifest: "project", fromVersion: 1, toVersion: 2 }
@@ -118,7 +118,7 @@ describe("F6 update planning", () => {
     expect(first.moduleCompatibility).toEqual([
       expect.objectContaining({ moduleId: "auth", moduleVersion: "1.0.0", compatible: true })
     ]);
-    expect(first.dependencyChanges.map(({ name }) => name)).toEqual(["@flower/config", "@flower/kernel"]);
+    expect(first.dependencyChanges.map(({ name }) => name)).toEqual(["@amher/config", "@amher/kernel"]);
     expect(first.moduleMigrations).toEqual([
       expect.objectContaining({ moduleId: "auth", fromVersion: "1.0.0", toVersion: "1.1.0" })
     ]);

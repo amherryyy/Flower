@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/fix-bug",
+  "version": "1.0.0",
+  "purpose": "Reproduce and correct a defect with a regression check.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex",
+    "claude"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 1864,
+      "digest": "sha256:b2b4a665249165c302f4143ff5e5a3d268d6c6934729bb560015abfb2c4e59d8"
+    }
+  ]
+}

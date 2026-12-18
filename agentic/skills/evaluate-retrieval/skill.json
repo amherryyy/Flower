@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/evaluate-retrieval",
+  "version": "1.2.0",
+  "purpose": "Measure source-grounded lexical retrieval quality, productivity, and unsupported-result behavior against a baseline.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex",
+    "claude"
+  ],
+  "capabilities": {
+    "reads": [
+      "project source",
+      "retrieval pipeline",
+      "tests and benchmark fixtures"
+    ],
+    "writes": [],
+    "network": false,
+    "externalEffects": [
+      "process.execute"
+    ],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 2425,
+      "digest": "sha256:aa006f2848c588d7bffc9e452a708db51e54b8033faf2b739d6db43fb2aef4db"
+    },
+    {
+      "path": "scripts/evaluate-retrieval.mjs",
+      "bytes": 13790,
+      "digest": "sha256:4a0790a4940cd09e7a4e17f7c7ef272501574f21bfeaedc0bf909d091a588de3"
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { agentAdapterBundleDigest } from "./agent-adapter-materialization.js";
@@ -16,9 +18,9 @@ import type {
 } from "./types.js";
 
 const MAX_FILES = 10_000;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
-const EXCLUDED_LOCAL_ROOTS = [".git", ".next", "coverage", "dist", "node_modules"];
+const MAX_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
+const EXCLUDED_LOCAL_ROOTS = [".git", ".godot", ".next", "coverage", "dist", "node_modules"];
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MODULE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ADAPTERS = new Set(["codex", "claude", "github-actions"]);
@@ -34,6 +36,19 @@ export class AdoptionPlanError extends Error {
     this.name = "AdoptionPlanError";
     this.code = code;
   }
+}
+
+async function digestFile(filePath: string): Promise<{ digest: string; bytes: number }> {
+  const hash = createHash("sha256");
+  let bytes = 0;
+  for await (const chunk of createReadStream(filePath)) {
+    bytes += chunk.length;
+    if (bytes > MAX_FILE_BYTES) {
+      throw new AdoptionPlanError("Project file grew beyond the 256 MiB inspection limit", "adopt.fileTooLarge");
+    }
+    hash.update(chunk);
+  }
+  return { digest: `sha256:${hash.digest("hex")}`, bytes };
 }
 
 function canonicalInspection(inspection: AdoptionInspectionResult): object {
@@ -54,6 +69,7 @@ interface AdoptionMetadataSource {
   adapterComposition?: AdoptionPlan["adapterComposition"];
   classifications: AdoptionPathClassification[];
   excludedLocalRoots: string[];
+  excludedPaths?: string[];
   preconditions: AdoptionPlan["preconditions"];
 }
 
@@ -81,6 +97,7 @@ export function createAdoptionMetadataDocuments(source: AdoptionMetadataSource):
     ...(source.adapterComposition ? { adapterComposition: source.adapterComposition } : {}),
     classifications: source.classifications,
     excludedLocalRoots: source.excludedLocalRoots,
+    ...(source.excludedPaths?.length ? { excludedPaths: source.excludedPaths } : {}),
     preconditions: source.preconditions
   };
   const documents: Array<[string, object]> = [
@@ -105,6 +122,7 @@ export function createAdoptionMetadataDocuments(source: AdoptionMetadataSource):
         { pattern: ".flower/cache/**", owner: "local", policy: "never-commit" },
         { pattern: ".flower/journal/local/**", owner: "local", policy: "never-commit" },
         { pattern: ".flower/journal/workflows/**", owner: "local", policy: "never-commit" },
+        { pattern: ".agents/skills/**", owner: "generated", policy: "replace-if-unmodified" },
         ...(!existingPaths.has("AGENTS.md") ? [{ pattern: "AGENTS.md", owner: "generated", policy: "replace-if-unmodified" }] : []),
         ...(!existingPaths.has("CLAUDE.md") ? [{ pattern: "CLAUDE.md", owner: "generated", policy: "replace-if-unmodified" }] : []),
         ...(!existingPaths.has(".github/workflows/flower-generated.yml")
@@ -220,10 +238,46 @@ function adapterComposition(
   };
 }
 
-export async function classifyAdoptionProject(root: string): Promise<{
+export function normalizeAdoptionExcludedPaths(values: readonly string[] = []): string[] {
+  const normalized = values.map((value) => {
+    const input = value.trim();
+    if (!input || input.startsWith("/") || input.startsWith("\\") || /^[a-z]:/i.test(input) || /[*?\[\]]/.test(input)) {
+      throw new AdoptionPlanError(`Invalid adoption exclusion path: ${value}`, "adopt.invalidExclusion");
+    }
+    let relative: string;
+    try {
+      relative = normalizeProjectPath(input);
+    } catch {
+      throw new AdoptionPlanError(`Invalid adoption exclusion path: ${value}`, "adopt.invalidExclusion");
+    }
+    if (!relative || relative === ".") {
+      throw new AdoptionPlanError("Adoption cannot exclude the project root", "adopt.invalidExclusion");
+    }
+    return relative;
+  });
+  const sorted = [...new Set(normalized)].sort(compareText);
+  return sorted.filter((entry, index) => !sorted.slice(0, index).some((parent) => entry.startsWith(`${parent}/`)));
+}
+
+function isExcluded(relative: string, exclusions: readonly string[]): boolean {
+  return exclusions.some((excluded) => relative === excluded || relative.startsWith(`${excluded}/`));
+}
+
+function assertNoExcludedWriteOverlap(exclusions: readonly string[], writes: readonly string[]): void {
+  for (const excluded of exclusions) {
+    for (const write of writes) {
+      if (write === excluded || write.startsWith(`${excluded}/`) || excluded.startsWith(`${write}/`)) {
+        throw new AdoptionPlanError(`Adoption exclusion overlaps a planned write: ${excluded}`, "adopt.exclusionWriteConflict");
+      }
+    }
+  }
+}
+
+export async function classifyAdoptionProject(root: string, requestedExclusions: readonly string[] = []): Promise<{
   classifications: AdoptionPathClassification[];
   conflicts: AdoptionPlanConflict[];
 }> {
+  const exclusions = normalizeAdoptionExcludedPaths(requestedExclusions);
   const classifications: AdoptionPathClassification[] = [];
   const conflicts: AdoptionPlanConflict[] = [];
   let totalBytes = 0;
@@ -233,6 +287,7 @@ export async function classifyAdoptionProject(root: string): Promise<{
     const entries = await readdir(absolute, { withFileTypes: true });
     for (const entry of entries.sort((left, right) => compareText(left.name, right.name))) {
       const child = normalizeProjectPath(relative ? `${relative}/${entry.name}` : entry.name);
+      if (isExcluded(child, exclusions)) continue;
       const top = child.split("/")[0]!;
       const details = await lstat(path.join(root, ...child.split("/")));
       if (details.isSymbolicLink()) {
@@ -243,12 +298,18 @@ export async function classifyAdoptionProject(root: string): Promise<{
       if (details.isDirectory()) {
         await visit(child);
       } else if (details.isFile()) {
-        const contents = await readFile(path.join(root, ...child.split("/")));
-        if (contents.byteLength > MAX_FILE_BYTES) throw new AdoptionPlanError(`Project file exceeds 5 MiB inspection limit: ${child}`, "adopt.fileTooLarge");
-        totalBytes += contents.byteLength;
-        if (totalBytes > MAX_TOTAL_BYTES) throw new AdoptionPlanError("Project files exceed the 64 MiB planning limit", "adopt.projectTooLarge");
+        if (details.size > MAX_FILE_BYTES) throw new AdoptionPlanError(`Project file exceeds 256 MiB inspection limit: ${child}`, "adopt.fileTooLarge");
         if (classifications.length >= MAX_FILES) throw new AdoptionPlanError("Project contains more than 10000 inspectable files", "adopt.tooManyFiles");
-        classifications.push({ path: child, owner: "project", policy: "never-overwrite", digest: sha256(contents), bytes: contents.byteLength });
+        const { digest, bytes } = await digestFile(path.join(root, ...child.split("/")));
+        totalBytes += bytes;
+        if (totalBytes > MAX_TOTAL_BYTES) throw new AdoptionPlanError("Project files exceed the 1 GiB planning limit", "adopt.projectTooLarge");
+        classifications.push({
+          path: child,
+          owner: "project",
+          policy: "never-overwrite",
+          digest,
+          bytes
+        });
       }
     }
   }
@@ -272,13 +333,14 @@ export async function createAdoptionPlan(
     throw new AdoptionPlanError("Adoption project identity is invalid", "adopt.invalidProjectIdentity");
   }
   if (!isValidSemVer(options.flowerVersion)) throw new AdoptionPlanError("Flower version is invalid", "adopt.invalidFlowerVersion");
-  if (inspection.packageManager.state !== "detected" || !inspection.packageManager.selected) {
-    throw new AdoptionPlanError("A detected package manager is required", "adopt.packageManagerMissing");
-  }
-  if (inspection.packageManager.selected !== "npm") {
+  const packageManager = inspection.packageManager.selected;
+  if (packageManager && packageManager !== "npm") {
     throw new AdoptionPlanError(`Package manager '${inspection.packageManager.selected}' is not yet supported for adoption`, "adopt.packageManagerUnsupported");
   }
   const modules = [...new Set(options.modules ?? [])].sort();
+  if (modules.length > 0 && packageManager !== "npm") {
+    throw new AdoptionPlanError("Adding modules during adoption requires npm", "adopt.packageManagerMissing");
+  }
   if (modules.some((id) => !MODULE.test(id))) throw new AdoptionPlanError("Module ids must be lowercase kebab-case", "adopt.invalidModule");
   const adapters = [...new Set(options.adapters ?? [])].sort() as AdoptionPlan["adapters"];
   if (adapters.some((id) => !ADAPTERS.has(id))) {
@@ -289,10 +351,11 @@ export async function createAdoptionPlan(
     runtime: inspection.stack.runtimes[0] ?? "unknown",
     ...(inspection.stack.web[0] ? { web: inspection.stack.web[0] } : {}),
     ...(inspection.stack.databases[0] ? { database: inspection.stack.databases[0] } : {}),
-    packageManager: inspection.packageManager.selected
+    ...(packageManager ? { packageManager } : {})
   };
   const root = path.resolve(inspection.projectRoot);
-  const classified = await classifyAdoptionProject(root);
+  const excludedPaths = normalizeAdoptionExcludedPaths(options.excludedPaths);
+  const classified = await classifyAdoptionProject(root, excludedPaths);
   const existingPaths = new Set(classified.classifications.map(({ path: existingPath }) => existingPath.toLowerCase()));
   const conflicts = [...classified.conflicts];
   if (adapters.includes("codex") && inspection.agentInstructions.includes("AGENTS.md")) {
@@ -314,6 +377,15 @@ export async function createAdoptionPlan(
     name: options.projectName
   }, options.flowerVersion, existingPaths);
   const composedAdapters = conflicts.length === 0 ? adapterComposition(adapters, options.adapterBundle) : undefined;
+  assertNoExcludedWriteOverlap(excludedPaths, [
+    ".flower/project.json",
+    ".flower/ownership.json",
+    ".flower/lock.json",
+    ".flower/adoption.json",
+    ...(composedModules?.files.map(({ path: target }) => target) ?? []),
+    ...(composedAdapters?.artifacts.map(({ path: target }) => target) ?? []),
+    ...(composedAdapters ? [composedAdapters.statePath] : [])
+  ]);
   const payload: Omit<AdoptionPlan, "planId" | "digest"> = {
     schemaVersion: 1,
     command: "adopt",
@@ -321,7 +393,7 @@ export async function createAdoptionPlan(
     projectRoot: root,
     project: { id: options.projectId, name: options.projectName },
     flowerVersion: options.flowerVersion,
-    packageManager: inspection.packageManager.selected,
+    ...(packageManager ? { packageManager } : {}),
     stack,
     modules,
     adapters,
@@ -329,6 +401,7 @@ export async function createAdoptionPlan(
     ...(composedAdapters ? { adapterComposition: composedAdapters } : {}),
     classifications: classified.classifications,
     excludedLocalRoots: [...EXCLUDED_LOCAL_ROOTS],
+    ...(excludedPaths.length ? { excludedPaths } : {}),
     metadata: [],
     conflicts,
     preconditions

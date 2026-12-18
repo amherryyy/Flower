@@ -1,0 +1,45 @@
+{"queryId":"m6-project-memory","category":"project-memory","query":"Which durable project notes should survive a coding session, and where should verified facts go?"}
+{"queryId":"m6-project-authority","category":"project-memory","query":"What order decides which project instructions or decisions take precedence?"}
+{"queryId":"m6-roadmap","category":"project-memory","query":"What are Flower's active milestones from foundation to continuous improvement?"}
+{"queryId":"m6-private-distribution","category":"policy","query":"Is Flower intended for a public npm release or private local use?"}
+{"queryId":"m6-owned-generated-files","category":"ownership","query":"Which ownership classes are allowed to update generated Codex skill files?"}
+{"queryId":"m6-untracked-memory","category":"retrieval","query":"Does the default local index search untracked project documents?"}
+{"queryId":"m6-explicit-cache","category":"retrieval","query":"Which checks must pass before writing the local knowledge index cache?"}
+{"queryId":"m6-content-digest","category":"retrieval","query":"How does the knowledge index detect source content changes if file metadata is unchanged?"}
+{"queryId":"m6-source-citations","category":"retrieval","query":"How does repository search provide line citations and classify evidence authority?"}
+{"queryId":"m6-source-diversity","category":"retrieval","query":"Can multiple result chunks from one file crowd all other sources out of the answer?"}
+{"queryId":"m6-search-fuzzy","category":"retrieval","query":"Can fuzzy mode handle a small spelling error without claiming paraphrase understanding?"}
+{"queryId":"m6-unsupported-evidence","category":"retrieval-evaluation","query":"How should the evaluator score a question that has no supported answer?"}
+{"queryId":"m6-calibration","category":"retrieval-evaluation","query":"Are MiniSearch relevance scores calibrated confidence probabilities?"}
+{"queryId":"m6-knowledge-skill","category":"skills","query":"What should the project knowledge skill do after finding a candidate passage?"}
+{"queryId":"m6-versioned-docs","category":"technical-sources","query":"How should an agent research behavior that changes between framework versions?"}
+{"queryId":"m6-ts-language-service","category":"technical-sources","query":"Which official TypeScript API provides symbol and reference navigation?"}
+{"queryId":"m6-python-docs","category":"technical-sources","query":"Which project's declared Python runtime should determine the official docs version?"}
+{"queryId":"m6-rust-docs","category":"technical-sources","query":"Where are the official Cargo and Rust language manuals linked from Flower?"}
+{"queryId":"m6-dotnet-docs","category":"technical-sources","query":"How should code examples be checked against the project's .NET SDK and target framework?"}
+{"queryId":"m6-typescript-service","category":"code-intelligence","query":"What does Flower check about TypeScript and optional language servers?"}
+{"queryId":"m6-python-server","category":"code-intelligence","query":"Which Python language service is checked and installed automatically?"}
+{"queryId":"m6-rust-server","category":"code-intelligence","query":"Does Flower install rust-analyzer when checking a Rust project?"}
+{"queryId":"m6-csharp-server","category":"code-intelligence","query":"Which C sharp language server does the availability diagnostic recognize?"}
+{"queryId":"m6-package-smoke","category":"verification","query":"What does the packed CLI smoke test verify beyond project initialization?"}
+{"queryId":"m6-python-smoke","category":"verification","query":"Which native commands verify the Python FastAPI project in package smoke?"}
+{"queryId":"m6-rust-smoke","category":"verification","query":"Which Cargo checks and runtime behavior does the Rust smoke exercise?"}
+{"queryId":"m6-dotnet-smoke","category":"verification","query":"How does packed smoke verify a .NET sample and its runtime?"}
+{"queryId":"m6-ci-os","category":"verification","query":"Which operating systems are covered by the hosted CI matrix?"}
+{"queryId":"m6-dependency-audit","category":"security","query":"Which CI job runs npm's live vulnerability audit?"}
+{"queryId":"m6-workflow-plan","category":"workflow","query":"Which persisted data binds a workflow approval to an exact plan?"}
+{"queryId":"m6-workflow-recovery","category":"workflow","query":"How does Flower recover a workflow definition without reconstructing steps from chat history?"}
+{"queryId":"m6-effect-classification","category":"workflow","query":"Which effects make an approved operation externally consequential?"}
+{"queryId":"m6-adoption-readonly","category":"adoption","query":"Can an existing project be inspected without applying Flower changes?"}
+{"queryId":"m6-security-offline","category":"security","query":"Which security baseline can be checked without a vulnerability database?"}
+{"queryId":"m6-offline-template","category":"templates","query":"How does Flower avoid installing template dependencies in a dry run?"}
+{"queryId":"m6-rollback","category":"transactions","query":"How does a failed module application preserve or restore project files?"}
+{"queryId":"m6-secrets-index","category":"security","query":"Which secret-like filenames are excluded from repository indexing?"}
+{"queryId":"m6-unsupported-billing","category":"unsupported","query":"How does Flower calculate a customer's monthly SaaS invoice from active seats?"}
+{"queryId":"m6-unsupported-cluster","category":"unsupported","query":"Which production Kubernetes cluster autoscaler does Flower operate?"}
+{"queryId":"m6-unsupported-embedding","category":"unsupported","query":"Which embedding model and vector database are installed by default for semantic search?"}
+{"queryId":"m6-unsupported-telemetry","category":"unsupported","query":"What cloud vendor receives Flower's production request traces and user events?"}
+{"queryId":"m6-unsupported-rto","category":"unsupported","query":"What guaranteed recovery time objective does Flower publish for backups?"}
+{"queryId":"m6-unsupported-marketplace","category":"unsupported","query":"What public third-party skill marketplace does Flower host?"}
+{"queryId":"m6-unsupported-macos-release","category":"unsupported","query":"Which stable Flower package version is published to npm for macOS users?"}
+{"queryId":"m6-unsupported-autodeploy","category":"unsupported","query":"Which production cloud account does Flower automatically deploy to after approval?"}

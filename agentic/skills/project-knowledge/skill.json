@@ -1,0 +1,42 @@
+{
+  "$schema": "../../../schemas/skill/v1.json",
+  "schemaVersion": 1,
+  "id": "flower/project-knowledge",
+  "version": "1.2.0",
+  "purpose": "Find and verify repository facts and durable project memory with source citations.",
+  "entrypoint": "SKILL.md",
+  "compatibleFlower": {
+    "minimum": "0.2.0-preview.0"
+  },
+  "adapters": [
+    "codex",
+    "claude"
+  ],
+  "capabilities": {
+    "reads": [
+      "**"
+    ],
+    "writes": [
+      ".flower/cache/project-memory.json"
+    ],
+    "network": false,
+    "externalEffects": [
+      "process.execute"
+    ],
+    "approvals": []
+  },
+  "provenance": {
+    "kind": "first-party",
+    "source": "flower-framework",
+    "revision": "bundled:0.2.0-preview.0",
+    "author": "Flower maintainers",
+    "license": "Apache-2.0"
+  },
+  "files": [
+    {
+      "path": "SKILL.md",
+      "bytes": 2535,
+      "digest": "sha256:a5402f1a8c00c7e5d8b47b04397b4acb29eba5b3da311a11bfc7b2d5ec1bea39"
+    }
+  ]
+}

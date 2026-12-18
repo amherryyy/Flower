@@ -6,6 +6,7 @@ import {
   LocalWorkflowJournalStore,
   createWorkflowPlan,
   executeWorkflow,
+  loadPersistedWorkflowPlan,
   type OwnershipManifest,
   type WorkflowActionHandler,
   type WorkflowDefinition,
@@ -75,7 +76,8 @@ describe("local workflow journal store", () => {
       definition,
       inputs,
       handlers,
-      new LocalWorkflowJournalStore(root)
+      new LocalWorkflowJournalStore(root),
+      { ownership }
     );
     expect(waiting).toMatchObject({ status: "awaiting-approval", nextStepIndex: 1 });
 
@@ -83,6 +85,9 @@ describe("local workflow journal store", () => {
     const journalPath = path.join(journalDirectory, `${plan.planId}.json`);
     const stored = await readFile(journalPath, "utf8");
     expect(stored).not.toContain(inputs.summary);
+    const recovered = await loadPersistedWorkflowPlan(plan.planId, new LocalWorkflowJournalStore(root));
+    expect(recovered).toMatchObject({ plan: { planId: plan.planId, digest: plan.digest }, workflow: { id: definition.id } });
+    expect(JSON.stringify(recovered)).not.toContain(inputs.summary);
     expect((await readdir(journalDirectory)).filter((name) => name.endsWith(".tmp") || name.endsWith(".lock"))).toEqual([]);
 
     const completed = await executeWorkflow(
@@ -91,10 +96,25 @@ describe("local workflow journal store", () => {
       inputs,
       handlers,
       new LocalWorkflowJournalStore(root),
-      { approvals: ["approve"], ownership }
+      {
+        approvalEvidence: [{
+          provider: "github",
+          repository: "example/Flower",
+          issueNumber: 7,
+          commentId: 9,
+          approverLogin: "example-owner",
+          approverId: 42,
+          planId: plan.planId,
+          planDigest: plan.digest,
+          stepId: "approve"
+        }],
+        verifyApproval: async () => true,
+        ownership
+      }
     );
     expect(completed.status).toBe("completed");
     expect(completed.revision).toBeGreaterThan(waiting.revision);
+    expect(completed.approvals).toHaveLength(1);
     expect(calls).toEqual(["preflight", "implement"]);
   });
 
@@ -108,8 +128,12 @@ describe("local workflow journal store", () => {
       plan,
       definition,
       inputs,
-      new Map([["project.validate", async () => ({ writes: [], externalEffects: [] })]]),
-      store
+      new Map([
+        ["project.validate", async () => ({ writes: [], externalEffects: [] })],
+        ["agent.delegate", async () => ({ writes: ["src/feature.ts"], externalEffects: ["agent.invoke"] })]
+      ]),
+      store,
+      { ownership }
     );
 
     const journalPath = path.join(root, ".flower", "journal", "workflows", `${plan.planId}.json`);
@@ -125,6 +149,24 @@ describe("local workflow journal store", () => {
     });
   });
 
+  it("rejects persisted plan drift and requires durable plan storage before approval", async () => {
+    const root = await projectRoot();
+    const definition = workflow();
+    const plan = createWorkflowPlan(await schema(), definition, { summary: "safe" }, ["project.validate", "agent.delegate"]);
+    const store = new LocalWorkflowJournalStore(root);
+    await store.savePlan({ schemaVersion: 1, plan, workflow: definition });
+    const planPath = path.join(root, ".flower", "journal", "workflows", `${plan.planId}.plan.json`);
+    const persisted = JSON.parse(await readFile(planPath, "utf8")) as { artifact: { plan: { steps: unknown[] } } };
+    persisted.artifact.plan.steps[0] = { id: "tampered" };
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(planPath, `${JSON.stringify(persisted)}\n`);
+    await expect(loadPersistedWorkflowPlan(plan.planId, store)).rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.planCorrupt" });
+
+    const noPlanStore = { load: async () => undefined, save: async () => undefined };
+    await expect(executeWorkflow(plan, definition, { summary: "safe" }, new Map(), noPlanStore))
+      .rejects.toMatchObject<Partial<WorkflowExecutionError>>({ code: "workflow.planPersistenceUnavailable" });
+  });
+
   it("rejects a stale writer instead of overwriting newer progress", async () => {
     const root = await projectRoot();
     const definition = workflow();
@@ -135,8 +177,12 @@ describe("local workflow journal store", () => {
       plan,
       definition,
       inputs,
-      new Map([["project.validate", async () => ({ writes: [], externalEffects: [] })]]),
-      store
+      new Map([
+        ["project.validate", async () => ({ writes: [], externalEffects: [] })],
+        ["agent.delegate", async () => ({ writes: ["src/feature.ts"], externalEffects: ["agent.invoke"] })]
+      ]),
+      store,
+      { ownership }
     );
 
     const first = await store.load(plan.planId);

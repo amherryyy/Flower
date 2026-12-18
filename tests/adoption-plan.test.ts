@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,6 +123,30 @@ describe("F7 adoption planning", () => {
       .toThrowError(expect.objectContaining({ code: "adopt.invalidPlan" }));
   });
 
+  it("binds explicit exact-path exclusions and rejects unsafe or overlapping exclusions", async () => {
+    const directory = await fixture();
+    await write(directory, "output/local.json", "private generated data\n");
+    const inspection = await inspectAdoptionProject(directory, noGit);
+    const options = {
+      projectId: "existing-app",
+      projectName: "Existing App",
+      flowerVersion: "0.1.0",
+      excludedPaths: ["output\\", "output", "output/cache"]
+    };
+    const plan = await createAdoptionPlan(inspection, options);
+    expect(plan.excludedPaths).toEqual(["output"]);
+    expect(plan.classifications.map(({ path }) => path).some((path) => path.startsWith("output/"))).toBe(false);
+    expect(plan.planId).toBe((await createAdoptionPlan(inspection, options)).planId);
+    expect(plan.metadata).toContainEqual(expect.objectContaining({ path: ".flower/adoption.json" }));
+    expect(() => verifyAdoptionPlan(plan)).not.toThrow();
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: ["../outside"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.invalidExclusion" }));
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: ["/outside"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.invalidExclusion" }));
+    await expect(createAdoptionPlan(inspection, { ...options, excludedPaths: [".flower"] }))
+      .rejects.toEqual(expect.objectContaining({ code: "adopt.exclusionWriteConflict" }));
+  });
+
   it("rejects blocked inspections and package managers not yet supported for application", async () => {
     const ambiguous = await fixture();
     await write(ambiguous, "yarn.lock", "");
@@ -137,5 +162,36 @@ describe("F7 adoption planning", () => {
     await expect(createAdoptionPlan(inspected, {
       projectId: "existing-app", projectName: "Existing App", flowerVersion: "0.1.0"
     })).rejects.toEqual(expect.objectContaining({ code: "adopt.packageManagerUnsupported" }));
+  });
+
+  it("plans package-manager-free projects without pretending they use npm", async () => {
+    const godot = await root();
+    await write(godot, "project.godot", "config_version=5\n");
+    await write(godot, "main.gd", "extends Node\n");
+    await write(godot, ".godot/imported/cache.ctex", "generated cache\n");
+    await write(godot, "art/large-model.glb", "x".repeat(6 * 1024 * 1024));
+
+    const inspection = await inspectAdoptionProject(godot, noGit);
+    const plan = await createAdoptionPlan(inspection, {
+      projectId: "godot-game",
+      projectName: "Godot Game",
+      flowerVersion: "0.1.0"
+    });
+
+    expect(plan.state).toBe("apply");
+    expect(plan.stack).toEqual({ language: "gdscript", runtime: "godot" });
+    expect(plan).not.toHaveProperty("packageManager");
+    expect(plan.classifications.map(({ path }) => path)).toContain("art/large-model.glb");
+    expect(plan.classifications.find(({ path }) => path === "art/large-model.glb")?.digest)
+      .toBe(`sha256:${createHash("sha256").update("x".repeat(6 * 1024 * 1024)).digest("hex")}`);
+    expect(plan.classifications.map(({ path }) => path)).not.toContain(".godot/imported/cache.ctex");
+    expect(plan.excludedLocalRoots).toContain(".godot");
+    expect(plan.metadata).toContainEqual(expect.objectContaining({ path: ".flower/project.json" }));
+    await expect(createAdoptionPlan(inspection, {
+      projectId: "godot-game",
+      projectName: "Godot Game",
+      flowerVersion: "0.1.0",
+      modules: ["auth"]
+    })).rejects.toEqual(expect.objectContaining({ code: "adopt.packageManagerMissing" }));
   });
 });

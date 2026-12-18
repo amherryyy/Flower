@@ -1,23 +1,34 @@
 {
-  "name": "@flower/cli",
-  "version": "0.1.0",
+  "name": "@amher/cli",
+  "version": "0.2.0-preview.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Command-line interface for Flower",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amherryyy/Flower.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
     "flower": "./dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "resources",
+    "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ./scripts/copy-resources.mjs",
+    "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "node -e \"const fs=require('node:fs'); for (const name of ['dist','resources']) fs.rmSync(name,{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@flower/kernel": "0.1.0"
+    "@amher/kernel": "0.2.0-preview.0",
+    "minisearch": "7.2.0",
+    "vscode-jsonrpc": "^9.0.3"
   },
   "engines": {
     "node": ">=22"
