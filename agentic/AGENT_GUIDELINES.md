@@ -112,6 +112,15 @@ Planning becomes more important when the task affects:
 - external integrations
 - security-sensitive behavior
 
+## Risk-Matched Workflow and Approval
+
+For a scoped, multi-step task with known files, `flower workflow select --summary "..." --files path/to/file --json` selects the quick, standard, or critical profile from the declared files and effects. Review the returned plan before using it. A routine one-file change can use the native agent's normal edit and verification flow without an extra approval step.
+
+- Quick and standard profiles omit `approval.require`.
+- Critical work involving sensitive files or consequential external effects retains `approval.require`. Follow it and verify trusted approval evidence; conversation text is not approval evidence.
+- Keep the selected file ownership, transactional, and verification boundaries. A lower-friction profile does not expand permissions.
+- The current CLI selects and persists workflow plans, but does not execute or resume the full workflow. Follow the plan in the active agent session and do not mark a journal complete or fabricate verification records.
+
 ## Implementation
 
 During implementation:

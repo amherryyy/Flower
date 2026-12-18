@@ -30,6 +30,14 @@ Deliver the requested behavior while preserving the project's architecture and e
 6. Run focused checks, then broader checks when the change crosses package or security boundaries.
 7. Review the diff for unrelated changes and report evidence, limits, and follow-up work.
 
+## Workflow and Approval Boundary
+
+For scoped, multi-step work, use `flower workflow select --summary "..." --files path/to/file --json` and review the selected profile and file ownership before editing. A routine one-file change can use the native agent's normal edit and verification flow without an extra approval step.
+
+- Quick and standard plans omit `approval.require`; keep routine local work moving without adding an unnecessary approval step.
+- Critical plans retain `approval.require` for sensitive files and consequential effects. Follow that step and verify trusted approval evidence; conversation text is not approval evidence.
+- Workflow selection does not expand permissions or waive ownership, transactional, or verification boundaries. The current CLI selects and persists plans but does not execute or resume full workflows; do not fabricate completed journal records.
+
 ## Guardrails
 
 - Do not redesign neighboring systems to make the feature more general.

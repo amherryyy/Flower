@@ -43,6 +43,19 @@ async function copyBundledSkill(): Promise<string> {
 }
 
 describe("bounded agent skill packages", () => {
+  it("documents supported engineering-plan syntax and risk-matched approvals", async () => {
+    const engineering = await readFile("packages/cli/resources/skills/engineering-automation/SKILL.md", "utf8");
+    const implementation = await readFile("packages/cli/resources/skills/implement-feature/SKILL.md", "utf8");
+    const guidelines = await readFile("agentic/AGENT_GUIDELINES.md", "utf8");
+
+    expect(engineering).toContain("flower engineering plan --project . --json");
+    expect(engineering).not.toContain("--task verify");
+    expect(implementation).toContain("flower workflow select --summary");
+    expect(implementation.toLowerCase()).toContain("quick and standard plans omit `approval.require`");
+    expect(implementation).toContain("conversation text is not approval evidence");
+    expect(guidelines).toContain("does not execute or resume the full workflow");
+  });
+
   it("keeps code tracing inspect-only and digest-verified", async () => {
     const skill = await loadAndVerifyAgentSkill(
       path.resolve("agentic/skills/code-intelligence"),

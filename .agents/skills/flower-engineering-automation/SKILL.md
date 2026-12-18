@@ -13,7 +13,7 @@ Run the checks a project declares, report evidence and elapsed time, and keep ta
 ## Procedure
 
 1. Inspect branch and worktree state before running checks when local changes matter.
-2. Preview the selected verification task with flower engineering plan --project . --task verify --json. Review the step IDs and unavailable checks.
+2. Preview the verification plan with flower engineering plan --project . --json. The `plan` subcommand always plans verification and does not accept a `--task` option. Review the step IDs and unavailable checks.
 3. Run flower engineering verify --project . --json. Set --timeout-ms only when a longer per-step limit is justified.
 4. The CLI binds the plan to detected package scripts and verification configuration. If those change, make a fresh plan rather than forcing the old one.
 5. Review the result status, each check's exit code and elapsed time, skipped checks, and total duration. The report omits command output content and repository paths.

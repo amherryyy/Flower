@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:149af87adc0f37e3cbd17eca9795ec71a2083b688dcae42ebfb2f080d7ca4bf3",
+  "digest": "sha256:6beb8777e237fae02d7401a8207511394a1b6fe3cafe0760366de8bc3190bea5",
   "skills": [
     {
       "id": "flower-code-intelligence",
@@ -14,11 +14,11 @@
     },
     {
       "id": "flower-engineering-automation",
-      "digest": "sha256:f93432f173c2f1c503aac8daf03767274c76c97723b96872dbfa8016f8448b57",
+      "digest": "sha256:15af34f97ace466d2663067f816ede2958248adea7c7e39eaa6cc5250a6ffca6",
       "files": [
         {
           "path": ".agents/skills/flower-engineering-automation/SKILL.md",
-          "digest": "sha256:f334bcb473f73ac24902b69da4a0df867552db5bdf49b3906e87cb93c2ade643"
+          "digest": "sha256:76acc634c77a7fe53b007b3728f96d68c14074e578fb76304b86a4d3c9d5c70f"
         }
       ]
     },
@@ -48,11 +48,11 @@
     },
     {
       "id": "flower-implement-feature",
-      "digest": "sha256:27ed4a5ba1e10b1cf0f5dc5f2e6fce19756bb083718a8a2788e20cce1c05e240",
+      "digest": "sha256:32ba2afed4e047892892c4755f418a3c3f2ea2321a66c1cbb46d66d660c2b278",
       "files": [
         {
           "path": ".agents/skills/flower-implement-feature/SKILL.md",
-          "digest": "sha256:3c26397b5e6630ced821a074edefbd9d9829da0d0ad2769fe1496c5a28c18a51"
+          "digest": "sha256:3443cb15ee88eae0a6181d08dc1429d96a19c5cbc4f27facbd3dd9699580e2ea"
         }
       ]
     },
