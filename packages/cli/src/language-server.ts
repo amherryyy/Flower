@@ -304,9 +304,9 @@ export async function navigateLanguageServerSymbol(options: LanguageServerNaviga
     if (options.references && !initialization.capabilities.referencesProvider) {
       throw new Error(`${config.label} did not advertise reference navigation.`);
     }
-    connection.sendNotification("initialized", {});
+    await connection.sendNotification("initialized", {});
     const documentUri = pathToFileURL(file).toString();
-    connection.sendNotification("textDocument/didOpen", {
+    await connection.sendNotification("textDocument/didOpen", {
       textDocument: { uri: documentUri, languageId: config.languageId, version: 1, text: source }
     });
     // rust-analyzer completes Cargo project loading asynchronously after didOpen.
@@ -350,7 +350,9 @@ export async function navigateLanguageServerSymbol(options: LanguageServerNaviga
     if (!closed) {
       try {
         await timeout(connection.sendRequest("shutdown"), Math.min(timeoutMs, 1_000), "shutdown");
-        connection.sendNotification("exit");
+        // Servers commonly close their input immediately after shutdown, racing
+        // this final lifecycle notification and rejecting its write promise.
+        await connection.sendNotification("exit").catch(() => { closed = true; });
       } catch {
         // A language server may have exited after answering its request.
       }
