@@ -18,7 +18,7 @@ The PR chain is verified but not integrated on GitHub. The local candidate does 
 
 Flower’s existing selector chooses quick for a small, low-risk scope, standard for broader routine work, and critical when sensitive files or consequential effects are present. Quick and standard omit `approval.require`; critical retains it. This preserves approval for consequential work while removing an unnecessary approval step from routine edits.
 
-M8 corrects the engineering-automation skill’s unsupported `--task verify` example and documents the risk-matched workflow selector in the implementation skill. The two skill manifests, bundled package resources, and generated Codex skills were refreshed and digest-checked. The CLI currently selects and persists workflow plans but cannot execute or resume a full workflow. The documentation now states that limit and prohibits fabricated completion records.
+M8 corrects the engineering-automation skill’s unsupported `--task verify` example and documents the risk-matched workflow selector in the implementation skill. The two skill manifests, bundled package resources, and generated Codex skills were refreshed and digest-checked. The CLI now exposes `workflow run` and `workflow resume`, loads only digest-verified persisted plans, re-supplies private inputs, pauses on missing approval, revalidates GitHub issue approval comments against the repository owner and exact plan digest, and resumes from its durable journal without replaying completed steps. The local adapter executes configured project checks, skips unconfigured checks explicitly, requires an explicit delegation completion flag and verifies changed paths against the workflow write scope, and confirms an approved branch is published at the expected remote head. It does not invoke a native agent or push a branch itself; those actions remain with Codex/Git and are checked at the workflow boundary.
 
 ## Practical use in PPTy and Mito
 
@@ -46,7 +46,8 @@ Rust Analyzer launches and Cargo checks passed in M7, but a real Rust definition
 | Offline security check | Passed with zero diagnostics across 593 files and 81 lockfile packages. Vulnerability database was not configured. |
 | Package smoke | Passed; packed CLI installed cleanly, applied a module, transactionally updated a disposable fixture, and initialized, verified, and ran Python, Rust, and C# templates. |
 | Typecheck | Passed for kernel and CLI workspaces. |
-| Git checkpoint | Local merge and M8 closeout are committed on `codex/m8-stable-toolkit`; no remote branch was published. |
+| Digest-bound workflow run/resume | Approval was revalidated; tests, typecheck, build, and security passed. Lint and architecture were explicitly skipped because no scripts are configured. The run then stopped at publication verification because the current commit was not yet on the remote branch. |
+| Git checkpoint | Local merge and M8 closeout are committed on `codex/m8-stable-toolkit`; branch publication remains pending. |
 
 ## Release boundary and remaining limits
 

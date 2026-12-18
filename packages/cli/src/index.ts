@@ -1955,6 +1955,7 @@ async function main(): Promise<number> {
         return EXIT.invalidArguments;
       }
       const projectRoot = path.resolve(args.values.project ?? process.cwd());
+      const workflowCheckResults: Array<{ check: string; status: "passed" | "failed" | "skipped"; exitCode?: number }> = [];
       try {
         const store = new LocalWorkflowJournalStore(projectRoot);
         const persisted = await loadPersistedWorkflowPlan(planId, store);
@@ -1992,11 +1993,13 @@ async function main(): Promise<number> {
             for (const check of step.checks ?? []) {
               const script = scriptForCheck[check];
               if (!script || typeof packageScripts[script] !== "string") {
+                workflowCheckResults.push({ check, status: "skipped" });
                 process.stderr.write(`Skipping unavailable workflow check '${check}'.\n`);
                 continue;
               }
               const invocation = packageManager("npm").runScript(projectRoot, script);
               const command = await runEngineeringCommand(invocation, { signal: AbortSignal.timeout(DEFAULT_ENGINEERING_STEP_TIMEOUT_MS) });
+              workflowCheckResults.push({ check, status: command.exitCode === 0 ? "passed" : "failed", exitCode: command.exitCode });
               if (command.exitCode !== 0) throw new Error(`Workflow check '${check}' failed with exit code ${command.exitCode}.`);
             }
             return { writes: [], externalEffects: ["process.execute"] };
@@ -2037,12 +2040,12 @@ async function main(): Promise<number> {
           store,
           { approvalEvidence, verifyApproval, ownership: JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest }
         );
-        if (args.json) process.stdout.write(`${JSON.stringify({ command: `workflow-${args.target}`, ...journal }, null, 2)}\n`);
+        if (args.json) process.stdout.write(`${JSON.stringify({ command: `workflow-${args.target}`, ...journal, checks: workflowCheckResults }, null, 2)}\n`);
         else process.stdout.write(`Workflow ${journal.status}; next step ${journal.nextStepIndex + 1}/${journal.steps.length}; plan ${journal.planId}.\n`);
         return journal.status === "completed" ? EXIT.success : journal.status === "awaiting-approval" ? EXIT.partial : EXIT.failure;
       } catch (error) {
         const message = error instanceof Error ? error.message : "Workflow execution failed.";
-        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `workflow-${args.target}`, state: "failed", message }, null, 2)}\n`);
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `workflow-${args.target}`, state: "failed", message, checks: workflowCheckResults }, null, 2)}\n`);
         else process.stderr.write(`${message}\n`);
         return EXIT.failure;
       }

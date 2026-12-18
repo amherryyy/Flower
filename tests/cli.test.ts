@@ -135,6 +135,16 @@ describe("flower CLI", () => {
     expect(criticalPlan.plan.steps.some(({ action }) => action === "approval.require")).toBe(true);
   });
 
+  it("exposes digest-bound workflow execution and recovery commands", () => {
+    const help = run("--help");
+    expect(help.stdout).toContain("workflow run|resume --plan-id");
+    for (const command of ["run", "resume"]) {
+      const result = run("workflow", command, "--plan-id", "invalid", "--task-id", "m8", "--summary", "resume a workflow");
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("workflow run|resume");
+    }
+  });
+
   it("runs only declared scripts and marks missing profile checks as incomplete", () => {
     const target = path.join(temporaryDirectory(), "verification-project");
     mkdirSync(target);
