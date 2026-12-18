@@ -2007,8 +2007,13 @@ async function main(): Promise<number> {
           ["external.perform", async ({ step }) => {
             if (!step.externalEffects.includes("network.publish")) throw new Error("CLI only verifies the approved M8 branch publication effect.");
             const local = spawnSync("git", ["-C", projectRoot, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true });
-            const remote = spawnSync("git", ["-C", projectRoot, "ls-remote", "origin", "refs/heads/codex/m8-stable-toolkit"], { encoding: "utf8", windowsHide: true });
-            if (local.error || local.status !== 0 || remote.error || remote.status !== 0 || remote.stdout.split(/\s+/)[0] !== local.stdout.trim()) {
+            if (local.error || local.status !== 0) throw new Error("Could not identify the local M8 checkpoint commit.");
+            const remoteResponse = await fetch("https://api.github.com/repos/amherryyy/Flower/git/ref/heads/codex/m8-stable-toolkit", {
+              headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" }
+            });
+            if (!remoteResponse.ok) throw new Error("Could not verify the approved M8 branch on GitHub.");
+            const remote = await remoteResponse.json() as { object?: { sha?: string }; ref?: string };
+            if (remote.ref !== "refs/heads/codex/m8-stable-toolkit" || remote.object?.sha !== local.stdout.trim()) {
               throw new Error("The approved M8 branch is not published at the current local commit.");
             }
             return { writes: [], externalEffects: ["network.publish"] };
