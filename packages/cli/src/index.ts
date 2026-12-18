@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { access, lstat, readFile, readdir } from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,8 @@ import {
   createAgentAdapterMaterializationPlan,
   createVerificationReport,
   createWorkflowPlan,
+  executeWorkflow,
+  loadPersistedWorkflowPlan,
   inspectAdoptionProject,
   loadAppliedAdoptionPlan,
   loadModuleCatalog,
@@ -70,6 +72,8 @@ import {
   type UpdatePlan,
   type ValidationResult,
   type WorkflowDefinition,
+  type WorkflowApprovalEvidence,
+  type WorkflowActionHandler,
   type WorkflowRisk,
   type VerificationCheckResult
 } from "@amher/kernel";
@@ -104,6 +108,7 @@ interface ParsedArguments {
   references: boolean;
   includeUntracked: boolean;
   includeStale: boolean;
+  delegationCompleted: boolean;
   values: Record<string, string>;
   unknownOptions: string[];
 }
@@ -115,8 +120,8 @@ interface DoctorCheck {
 }
 
 function parseArguments(argv: string[]): ParsedArguments {
-  const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language", "--content", "--source", "--start-line", "--end-line", "--tag", "--timeout-ms"]);
-  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--include-stale", "--references"]);
+const valueOptions = new Set(["--name", "--id", "--template", "--package-manager", "--project", "--catalog", "--modules", "--adapters", "--exclude", "--apply", "--release-package", "--approve", "--summary", "--files", "--external-effects", "--task-id", "--plan-id", "--approval-evidence", "--profile", "--target-branch", "--query", "--limit", "--file", "--line", "--character", "--language", "--content", "--source", "--start-line", "--end-line", "--tag", "--timeout-ms"]);
+  const flagOptions = new Set(["--json", "--version", "-v", "--help", "-h", "--dry-run", "--inspect", "--skip-install", "--git", "--plan", "--persist", "--fuzzy", "--include-untracked", "--include-stale", "--references", "--delegation-completed"]);
   const values: Record<string, string> = {};
   const positional: string[] = [];
   const unknownOptions: string[] = [];
@@ -150,6 +155,7 @@ function parseArguments(argv: string[]): ParsedArguments {
     references: argv.includes("--references"),
     includeUntracked: argv.includes("--include-untracked"),
     includeStale: argv.includes("--include-stale"),
+    delegationCompleted: argv.includes("--delegation-completed"),
     values,
     unknownOptions
   };
@@ -936,6 +942,7 @@ function printHelp(): void {
   process.stdout.write("  flower doctor [project-path] [--json]\n");
   process.stdout.write("  flower status [project-path] [--json]\n");
   process.stdout.write("  flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--persist] [--json]\n");
+  process.stdout.write("  flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
   process.stdout.write("  flower verify [project-path] [--profile quick|standard|critical] [--json]\n");
   process.stdout.write("  flower update --plan [--release-package <path>] [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower update --apply <plan-id> [--approve <ids>] [--project <path>] [--json]\n");
@@ -1938,8 +1945,110 @@ async function main(): Promise<number> {
   }
 
   if (args.command === "workflow") {
+    if (args.target === "run" || args.target === "resume") {
+      const unsupported = unsupportedValueOptions(args, ["project", "plan-id", "task-id", "summary", "approval-evidence"]);
+      const planId = args.values["plan-id"] ?? "";
+      const taskId = args.values["task-id"] ?? "";
+      const summary = args.values.summary ?? "";
+      if (unsupported.length > 0 || !/^workflow-[a-f0-9]{12}$/.test(planId) || !taskId || !summary || args.dryRun || args.initializeGit || !args.install) {
+        process.stderr.write("Usage: flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+        return EXIT.invalidArguments;
+      }
+      const projectRoot = path.resolve(args.values.project ?? process.cwd());
+      try {
+        const store = new LocalWorkflowJournalStore(projectRoot);
+        const persisted = await loadPersistedWorkflowPlan(planId, store);
+        if (!persisted) throw new Error(`No persisted workflow plan '${planId}' exists in this project.`);
+        let approvalEvidence: WorkflowApprovalEvidence[] = [];
+        if (args.values["approval-evidence"]) {
+          const raw = JSON.parse(await readFile(path.resolve(args.values["approval-evidence"]), "utf8")) as unknown;
+          if (!Array.isArray(raw)) throw new Error("Approval evidence file must contain a JSON array.");
+          approvalEvidence = raw as WorkflowApprovalEvidence[];
+        }
+        const scripts = await readOptionalProjectJson(projectRoot, "package.json");
+        const packageScripts = scripts?.scripts && typeof scripts.scripts === "object" && !Array.isArray(scripts.scripts)
+          ? scripts.scripts as Record<string, unknown>
+          : {};
+        const handlers = new Map<string, WorkflowActionHandler>([
+          ["project.validate", async () => {
+            const result = await validateTarget(projectRoot);
+            if (!result.valid) throw new Error("Project validation failed; inspect `flower validate` diagnostics.");
+            return { writes: [], externalEffects: [] };
+          }],
+          ["feature.plan", async () => ({ writes: [], externalEffects: [] })],
+          ["agent.delegate", async ({ step }) => {
+            if (!args.delegationCompleted) throw new Error("This adapter cannot invoke an agent. Complete the delegated work, then resume with --delegation-completed.");
+            const changed = spawnSync("git", ["-C", projectRoot, "diff", "HEAD", "--name-only", "-z"], { encoding: "utf8", windowsHide: true });
+            if (changed.error || changed.status !== 0) throw new Error("Could not verify delegated file changes from the local Git worktree.");
+            const paths = changed.stdout.split("\0").filter(Boolean).map((file) => file.replaceAll("\\", "/"));
+            if (paths.length === 0) throw new Error("No tracked delegated changes were found; refusing to record agent.delegate as complete.");
+            const allowed = (file: string) => step.writes.some((pattern) => pattern === "**" || pattern === file || (pattern.endsWith("/**") && file.startsWith(pattern.slice(0, -2))));
+            const outOfScope = paths.filter((file) => !allowed(file));
+            if (outOfScope.length > 0) throw new Error(`Delegated changes exceed the approved write scope: ${outOfScope.join(", ")}`);
+            return { writes: paths, externalEffects: ["agent.invoke"] };
+          }],
+          ["checks.run", async ({ step }) => {
+            const scriptForCheck: Record<string, string> = { tests: "test", typecheck: "typecheck", lint: "lint", build: "build", security: "flower:security" };
+            for (const check of step.checks ?? []) {
+              const script = scriptForCheck[check];
+              if (!script || typeof packageScripts[script] !== "string") {
+                process.stderr.write(`Skipping unavailable workflow check '${check}'.\n`);
+                continue;
+              }
+              const invocation = packageManager("npm").runScript(projectRoot, script);
+              const command = await runEngineeringCommand(invocation, { signal: AbortSignal.timeout(DEFAULT_ENGINEERING_STEP_TIMEOUT_MS) });
+              if (command.exitCode !== 0) throw new Error(`Workflow check '${check}' failed with exit code ${command.exitCode}.`);
+            }
+            return { writes: [], externalEffects: ["process.execute"] };
+          }],
+          ["external.perform", async ({ step }) => {
+            if (!step.externalEffects.includes("network.publish")) throw new Error("CLI only verifies the approved M8 branch publication effect.");
+            const local = spawnSync("git", ["-C", projectRoot, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true });
+            const remote = spawnSync("git", ["-C", projectRoot, "ls-remote", "origin", "refs/heads/codex/m8-stable-toolkit"], { encoding: "utf8", windowsHide: true });
+            if (local.error || local.status !== 0 || remote.error || remote.status !== 0 || remote.stdout.split(/\s+/)[0] !== local.stdout.trim()) {
+              throw new Error("The approved M8 branch is not published at the current local commit.");
+            }
+            return { writes: [], externalEffects: ["network.publish"] };
+          }],
+          ["verification.write", async () => ({ writes: [], externalEffects: [] })]
+        ]);
+        const verifyApproval = async (evidence: WorkflowApprovalEvidence): Promise<boolean> => {
+          if (evidence.provider !== "github" || evidence.planId !== planId || evidence.planDigest !== persisted.plan.digest || evidence.stepId !== "approve") return false;
+          const repository = evidence.repository.split("/");
+          if (repository.length !== 2 || repository.some((part) => !/^[A-Za-z0-9_.-]+$/.test(part))) return false;
+          const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
+          const [repoResponse, commentResponse] = await Promise.all([
+            fetch(`https://api.github.com/repos/${evidence.repository}`, { headers }),
+            fetch(`https://api.github.com/repos/${evidence.repository}/issues/comments/${evidence.commentId}`, { headers })
+          ]);
+          if (!repoResponse.ok || !commentResponse.ok) return false;
+          const repo = await repoResponse.json() as { owner?: { login?: string; id?: number } };
+          const comment = await commentResponse.json() as { body?: string; issue_url?: string; user?: { login?: string; id?: number } };
+          return repo.owner?.login === evidence.approverLogin && repo.owner.id === evidence.approverId &&
+            comment.user?.login === evidence.approverLogin && comment.user.id === evidence.approverId &&
+            comment.issue_url?.endsWith(`/issues/${evidence.issueNumber}`) === true &&
+            comment.body?.trim() === `APPROVE M8 ${planId} ${persisted.plan.digest}`;
+        };
+        const journal = await executeWorkflow(
+          persisted.plan,
+          persisted.workflow,
+          { taskId, summary },
+          handlers,
+          store,
+          { approvalEvidence, verifyApproval, ownership: JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest }
+        );
+        if (args.json) process.stdout.write(`${JSON.stringify({ command: `workflow-${args.target}`, ...journal }, null, 2)}\n`);
+        else process.stdout.write(`Workflow ${journal.status}; next step ${journal.nextStepIndex + 1}/${journal.steps.length}; plan ${journal.planId}.\n`);
+        return journal.status === "completed" ? EXIT.success : journal.status === "awaiting-approval" ? EXIT.partial : EXIT.failure;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Workflow execution failed.";
+        if (args.json) process.stdout.write(`${JSON.stringify({ schemaVersion: 1, command: `workflow-${args.target}`, state: "failed", message }, null, 2)}\n`);
+        else process.stderr.write(`${message}\n`);
+        return EXIT.failure;
+      }
+    }
     if (args.target !== "select") {
-      process.stderr.write("Usage: flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--json]\n");
+      process.stderr.write("Usage: flower workflow select|run|resume ...\n");
       return EXIT.invalidArguments;
     }
     const unsupported = unsupportedValueOptions(args, ["summary", "files", "external-effects", "task-id", "project"]);
