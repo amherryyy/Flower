@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,7 @@ describe("digest-bound engineering task automation", () => {
 
   it("runs each planned command sequentially from the real project root and omits output contents", async () => {
     const projectRoot = await temporaryProject();
+    const canonicalProjectRoot = await realpath(projectRoot);
     const plan = createEngineeringTaskPlan(configuration());
     const invocations: Array<{ executable: string; args: string[]; cwd: string }> = [];
     let clock = 0;
@@ -86,7 +87,7 @@ describe("digest-bound engineering task automation", () => {
     });
 
     expect(invocations).toHaveLength(4);
-    expect(invocations.every((invocation) => invocation.cwd === projectRoot)).toBe(true);
+    expect(invocations.every((invocation) => invocation.cwd === canonicalProjectRoot)).toBe(true);
     expect(invocations.every((invocation) => !("shell" in invocation))).toBe(true);
     expect(result.status).toBe("failed");
     expect(result.summary).toEqual({ passed: 3, failed: 1, skipped: 1 });

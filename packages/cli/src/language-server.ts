@@ -278,6 +278,9 @@ export async function navigateLanguageServerSymbol(options: LanguageServerNaviga
   let closed = false;
   child.once("error", () => { closed = true; });
   child.once("exit", () => { closed = true; });
+  // A server can exit between responding and the client's shutdown/exit writes.
+  // Handle the resulting broken pipe so it cannot become an unhandled rejection.
+  child.stdin?.on("error", () => { closed = true; });
   try {
     const initialization = await timeout(connection.sendRequest("initialize", {
       processId: process.pid,
