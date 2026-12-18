@@ -1,18 +1,15 @@
 # M8 Stable Toolkit Baseline
 
-Status: local integration candidate; not published or released.
+Status: consolidated baseline merged to `main`; package distribution remains private and unreleased.
 
 ## Integration state
 
-- Local branch: `codex/m8-stable-toolkit`, based on verified M7 head `803ce0a3628fdf58b68eb4401957f9487deaa4cf`.
-- Current `main`: `89ef449224e6300f8c2f0a90d11e80db6338fad1`, which adds the F7 repository-owned update certification.
-- Local two-parent integration checkpoint: `acdfee3`, merging current `main` with the verified M7 chain. The M8 skill, workflow, regression-test, and audit changes are committed as a follow-up on this branch.
-- GitHub comparison reports the M7 branch 23 commits ahead and 1 behind `main`, with merge base `b5a66af2a7748ec4f53bfffcedfdf9d75b2ac285`.
-- The local integration preview reconciles five conflicts. The F7 release package, migration fixtures, and certification tests are present on the candidate. Adapter headers and `AGENTS.md` were resolved with the supported `flower adapters sync` command; its plan and result were both `unchanged`.
-- PR [#38](https://github.com/amherryyy/Flower/pull/38) remains open: M6 head `34dda4d85bb9c17908a90579cbcb0c45b4280e54` against `codex/m1-verification`. Its hosted final CI run `49523451973` and generated verification run `49523451788` passed.
-- PR [#41](https://github.com/amherryyy/Flower/pull/41) remains open: M7 head `803ce0a3628fdf58b68eb4401957f9487deaa4cf` against `codex/m6-capability-expansion`. Hosted CI run `50280150851` and generated workflow run `50280150848` passed. Neither PR has a review or merge recorded in the fetched state.
+- Integration branch: `codex/m8-stable-toolkit`, based on verified M7 head `803ce0a3628fdf58b68eb4401957f9487deaa4cf` and current F7 `main` head `89ef449224e6300f8c2f0a90d11e80db6338fad1`.
+- M8 PR [#43](https://github.com/amherryyy/Flower/pull/43) merged into `main` as `b5c1751e5e1428764e446f091e0ab0f648a605b0` after all hosted checks passed.
+- The M8 branch was based on integration checkpoint `acdfee3`, which combined the verified M7 chain with the then-current `main` and retained the F7 release package, migration fixtures, and certification tests. Generated adapter state was synchronized with the supported `flower adapters sync` command.
+- Superseded PRs [#38](https://github.com/amherryyy/Flower/pull/38) (M6) and [#41](https://github.com/amherryyy/Flower/pull/41) (M7) were closed after M8 integration; their complete histories are included in the consolidated baseline.
 
-The PR chain is verified but not integrated on GitHub. The local candidate does not retarget, merge, close, or publish those PRs.
+The M8 approval-gated workflow journal completed after verifying the published M8 branch head and recording the final result.
 
 ## Workflow usability
 
@@ -42,13 +39,14 @@ Rust Analyzer launches and Cargo checks passed in M7, but a real Rust definition
 | Check | Result |
 | --- | --- |
 | Build and focused skill tests | Passed; build completed and skill contract tests passed 12/12. |
-| Full test suite | Passed; 304 tests across 49 files. |
+| Full test suite | Passed; 305 tests across 49 files (local final run). |
 | Offline security check | Passed with zero diagnostics across 593 files and 81 lockfile packages. Vulnerability database was not configured. |
 | Package smoke | Passed; packed CLI installed cleanly, applied a module, transactionally updated a disposable fixture, and initialized, verified, and ran Python, Rust, and C# templates. |
 | Typecheck | Passed for kernel and CLI workspaces. |
-| Digest-bound workflow run/resume | Approval was revalidated; tests, typecheck, build, and security passed. Lint and architecture were explicitly skipped because no scripts are configured. The run then stopped at publication verification because the current commit was not yet on the remote branch. |
-| Git checkpoint | Local merge and M8 closeout are committed on `codex/m8-stable-toolkit`; branch publication remains pending. |
+| Digest-bound workflow run/resume | Completed after revalidating the exact GitHub approval and confirming the published branch head matched the local checkpoint. Tests, typecheck, build, and security passed; lint and architecture were explicitly skipped because no scripts are configured. |
+| Hosted cross-platform verification | CI run `50296929360` passed on Ubuntu, macOS, and Windows, including PostgreSQL certification and packed CLI smoke. Generated verification run `50296929372` passed. |
+| Git integration | PR #43 merged to `main` at `b5c1751e5e1428764e446f091e0ab0f648a605b0`; superseded PRs #38 and #41 closed. |
 
 ## Release boundary and remaining limits
 
-Flower remains `private`, licensed Apache-2.0, and at `0.2.0-preview.0`. ADR 0051 retains private local development distribution; no public package or stable semver release is authorized by this M8 scope. M8 prepares a tested local integration candidate only. Hosted release readiness still depends on integrating the open M6/M7 PR chain through the authenticated repository workflow.
+Flower remains `private`, licensed Apache-2.0, and at `0.2.0-preview.0`. ADR 0051 retains private local development distribution; no public package or stable semver release was part of this M8 closeout. Rust navigation remains unverified for real symbol lookup; Mito's GDScript navigation is unsupported. Lint and architecture checks are skipped when the project does not configure those scripts.
