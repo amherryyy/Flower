@@ -2,8 +2,8 @@
   "$schema": "https://flower.dev/schemas/workflow/v1.json",
   "schemaVersion": 1,
   "id": "verification-branch",
-  "version": 1,
-  "description": "Publish an explicitly approved checkpoint only to codex/m1-verification, then require hosted verification before recording completion.",
+  "version": 2,
+  "description": "Publish an explicitly approved M8 checkpoint to codex/m8-stable-toolkit, open a pull request against main, and require hosted verification before integration or recording completion.",
   "inputs": [
     {
       "id": "taskId",
