@@ -68,7 +68,7 @@
     {
       "source": "app/styles.css",
       "target": "app/styles.css",
-      "digest": "sha256:e26cc4d54b399d08c4b2035e14cad2156fee3fedb69b2ba7d9ce8a5c740ecc19"
+      "digest": "sha256:7203a187cf59ad805e78fda78c8a32599fbccf0295e60815661762d73a5c6f9e"
     },
     {
       "source": "next-env.d.ts",
