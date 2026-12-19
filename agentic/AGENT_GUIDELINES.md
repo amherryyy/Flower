@@ -86,7 +86,7 @@ All Flower skills must follow:
 
 Use a skill when its purpose matches the current engineering task.
 
-The small first-party set covers project understanding, feature planning and implementation, bug fixing, test verification, and project knowledge retrieval. Add another skill only when repeated work demonstrates a missing reusable procedure.
+The small first-party set covers project understanding, feature planning and implementation, bug fixing, test verification, and project knowledge retrieval. The web-design skill routes to task-specific design intelligence, frontend, review, and visual-verification references rather than loading every design guideline for every task.
 
 ## Project Understanding
 

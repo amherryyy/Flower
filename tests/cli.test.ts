@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sha256, type ReleasePackageManifest } from "../packages/kernel/src/index.js";
 import { createProjectKnowledgeSearchSession } from "../packages/cli/src/knowledge.js";
+import { workflowApprovalBodies, workflowPublicationBranch } from "../packages/cli/src/index.js";
 
 const root = path.resolve(import.meta.dirname, "..");
 const cli = path.join(root, "packages", "cli", "dist", "index.js");
@@ -110,6 +111,21 @@ function releasePackageFixture(): string {
 }
 
 describe("flower CLI", () => {
+  it("uses the task milestone marker while retaining exact legacy M8 approval compatibility", () => {
+    expect(workflowApprovalBodies("m9-design-web-toolkit", "workflow-example", "sha256:abc")).toEqual([
+      "APPROVE M9 workflow-example sha256:abc",
+      "APPROVE M8 workflow-example sha256:abc"
+    ]);
+    expect(workflowApprovalBodies("m8-closeout", "workflow-example", "sha256:abc")[0]).toBe("APPROVE M8 workflow-example sha256:abc");
+  });
+
+  it("resumes M9 approvals with their milestone identity and verifies the matching publication branch", () => {
+    expect(workflowApprovalBodies("m9-closeout", "workflow-example", "sha256:abc")[0]).toBe("APPROVE M9 workflow-example sha256:abc");
+    expect(workflowPublicationBranch("m9-closeout")).toBe("codex/m9-design-intelligence");
+    expect(workflowPublicationBranch("m8-closeout")).toBe("codex/m8-stable-toolkit");
+    expect(workflowPublicationBranch(undefined)).toBe("codex/m8-stable-toolkit");
+  });
+
   it("prints its version", () => {
     const result = run("--version");
     expect(result.status).toBe(0);
@@ -137,11 +153,11 @@ describe("flower CLI", () => {
 
   it("exposes digest-bound workflow execution and recovery commands", () => {
     const help = run("--help");
-    expect(help.stdout).toContain("workflow run|resume --plan-id");
+    expect(help.stdout).toContain("workflow resume --plan-id");
     for (const command of ["run", "resume"]) {
       const result = run("workflow", command, "--plan-id", "invalid", "--task-id", "m8", "--summary", "resume a workflow");
       expect(result.status).toBe(2);
-      expect(result.stderr).toContain("workflow run|resume");
+      expect(result.stderr).toContain("Usage: flower workflow run --plan-id");
     }
   });
 

@@ -29,7 +29,8 @@ const codexSkills = [
   ["evaluate-retrieval", "flower-evaluate-retrieval", "Measure source-grounded lexical retrieval quality and unsupported-result behavior against a baseline."],
   ["project-knowledge", "flower-project-knowledge", "Retrieve source-grounded project facts with file references."],
   ["code-intelligence", "flower-code-intelligence", "Trace a concrete code path through implementation, callers, tests, and configuration."],
-  ["security-review", "flower-security-review", "Review bounded code paths for actionable, source-verified security defects."]
+  ["security-review", "flower-security-review", "Review bounded code paths for actionable, source-verified security defects."],
+  ["web-design", "flower-web-design", "Design and verify web interfaces using relevant project-specific guidance, rendered evidence, and accessibility checks."]
 ];
 
 function safeSkillPath(value) {

@@ -96,7 +96,7 @@ The initial set is limited to:
 5. `test-and-verify`;
 6. `project-knowledge`.
 
-Change review and test diagnosis are also available as native Codex subagents. Keep the set small and add another skill only when repeated work shows a missing reusable procedure.
+Change review and test diagnosis are also available as native Codex subagents. Keep the set small and add another skill only when repeated work shows a missing reusable procedure. The web-design skill is activated only for web UI work and routes to the relevant project identity, implementation, review, or browser-verification reference.
 
 ### 5.3 Workflows and tools
 

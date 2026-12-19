@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export function createBrowserSupabaseClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -6,5 +7,5 @@ export function createBrowserSupabaseClient(): SupabaseClient {
   if (!url || !publishableKey) {
     throw new Error("Supabase public environment variables are not configured");
   }
-  return createClient(url, publishableKey);
+  return createBrowserClient(url, publishableKey);
 }

@@ -182,6 +182,8 @@ try {
   const installedCodeIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-code-intelligence", "SKILL.md"), "utf8");
   const installedEngineeringAutomation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-engineering-automation", "SKILL.md"), "utf8");
   const installedSecurityReview = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-security-review", "SKILL.md"), "utf8");
+  const installedWebDesign = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-web-design", "SKILL.md"), "utf8");
+  const installedDesignIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-web-design", "references", "design-intelligence.md"), "utf8");
   const installedRetrievalEvaluator = path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "scripts", "evaluate-retrieval.mjs");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
   const expectedSkillIds = [
@@ -193,7 +195,8 @@ try {
     "flower-code-intelligence",
     "flower-engineering-automation",
     "flower-security-review",
-    "flower-understand-project"
+    "flower-understand-project",
+    "flower-web-design"
   ].sort();
   if (
     !installedCodexSkill.includes("# Implement a Feature") ||
@@ -207,6 +210,8 @@ try {
     !installedEngineeringAutomation.includes("flower engineering verify --project . --json") ||
     !installedSecurityReview.includes("Review Application Security") ||
     !installedSecurityReview.includes("exploit path") ||
+    !installedWebDesign.includes("Design and Verify Web Interfaces") ||
+    !installedDesignIntelligence.includes("Familiar patterns are appropriate when they help users.") ||
     !installedProjectKnowledge.includes("flower knowledge search") ||
     JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
   ) {
