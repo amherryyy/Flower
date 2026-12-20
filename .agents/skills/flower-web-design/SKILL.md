@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: Shape and verify web interfaces using the current project’s visual identity and only the design guidance relevant to the task.
-version: 1.0
+version: 1.1
 ---
 
 # Design and Verify Web Interfaces
@@ -14,6 +14,7 @@ Read this entrypoint first. Do not load every reference automatically.
 - For implementing a page, component, or responsive flow, read `references/frontend-design.md`.
 - For reviewing existing UI, read `references/design-review.md`.
 - For browser checks, screenshots, and accessibility automation, read `references/visual-verification.md`.
+- For motion, touch interaction, icon selection, realistic stress testing, or incorporating confirmed design corrections, read `references/interaction-design.md`.
 - Combine only the references needed for the current task.
 
 Use the repository’s `DESIGN.md`, existing components, content, and user brief as the product’s visual authority. If none exists, make a task-specific proposal and state the assumptions; do not impose a universal Flower aesthetic. Never reproduce another product pixel-for-pixel or copy assets without documented rights.

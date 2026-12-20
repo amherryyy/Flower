@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,8 +9,10 @@ async function temporaryProject(): Promise<string> {
 }
 
 async function typescriptFixture(): Promise<string> {
-  const project = await mkdtemp(path.join(process.cwd(), ".flower-code-intelligence-"));
+  const project = await mkdtemp(path.join(tmpdir(), "flower-code-intelligence-typescript-"));
   await mkdir(path.join(project, "src"), { recursive: true });
+  await mkdir(path.join(project, "node_modules"), { recursive: true });
+  await symlink(path.join(process.cwd(), "node_modules", "typescript"), path.join(project, "node_modules", "typescript"), "junction");
   await writeFile(path.join(project, "package.json"), JSON.stringify({ name: "code-intelligence-fixture", private: true }));
   await writeFile(path.join(project, "tsconfig.json"), JSON.stringify({
     compilerOptions: { target: "ES2022", module: "commonjs", moduleResolution: "node", strict: true },
