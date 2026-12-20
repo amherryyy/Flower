@@ -1,13 +1,13 @@
 {
   "$schema": "https://flower.dev/schemas/adapter-state/v1.json",
   "schemaVersion": 1,
-  "generatorVersion": "1.1.0",
+  "generatorVersion": "1.2.0",
   "artifacts": [
     {
       "adapter": "codex",
       "path": "AGENTS.md",
-      "inputDigest": "sha256:1115376f34e7a1a1f69be814c78e30a9688ecf7b9e3a409066974467ff583095",
-      "outputDigest": "sha256:402b7c4fe416f1a33c7c0bf79568ad13ce8de7592466878df8e0b53f5243ddcc"
+      "inputDigest": "sha256:2fdb0609a92d59005166a9d9beb51034e786373b3e8de9bc535c55a9381c1d4a",
+      "outputDigest": "sha256:59aa475debf3722b009250a1e68ec86270cad9388e6925eb8e528a7cca6c3bf0"
     }
   ]
 }

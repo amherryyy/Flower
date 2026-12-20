@@ -8,14 +8,13 @@ import type {
   AgentAdapterState,
   Diagnostic,
   ValidationResult,
-  WorkflowDefinition,
-  WorkflowStepDefinition
+  WorkflowDefinition
 } from "./types.js";
 import { classifyPath, normalizeProjectPath } from "./ownership.js";
 import { sha256 } from "./template.js";
 import { validateDocument } from "./validation.js";
 
-export const AGENT_ADAPTER_GENERATOR_VERSION = "1.1.0";
+export const AGENT_ADAPTER_GENERATOR_VERSION = "1.2.0";
 export const AGENT_ADAPTER_STATE_PATH = ".flower/generated/agent-adapters.json" as const;
 export const GITHUB_ACTIONS_ADAPTER_PATH = ".github/workflows/flower-generated.yml" as const;
 
@@ -140,21 +139,6 @@ function missingCapabilities(profile: AdapterProfile, workflows: WorkflowDefinit
   return [...missing].sort((left, right) => left.localeCompare(right));
 }
 
-function values(values: string[]): string {
-  return values.length === 0 ? "none" : values.map(codeValue).join(", ");
-}
-
-function renderStep(step: WorkflowStepDefinition, index: number): string[] {
-  return [
-    `${index + 1}. ${codeValue(step.id)} — ${codeValue(step.action)}`,
-    `   - Reads: ${values(step.reads)}`,
-    `   - Writes: ${values(step.writes)}`,
-    `   - External effects: ${values(step.externalEffects)}`,
-    `   - Ownership: ${step.ownership ? values(step.ownership.allow) : "not declared"}`,
-    `   - Checks: ${step.checks ? values(step.checks) : "none"}`
-  ];
-}
-
 function renderAdapter(
   profile: AdapterProfile,
   input: AgentAdapterInput,
@@ -183,26 +167,29 @@ function renderAdapter(
     "- Keep reads, writes, external effects, and delegated-agent ownership within each active Flower workflow step's declared scope.",
     "- Stop and report missing capabilities; do not simulate or silently weaken them.",
     "- Resume from the verified workflow journal instead of reconstructing progress from conversation history.",
+    "- Read only canonical sources relevant to the task. Do not preload every decision or workflow; routine one-file edits can use the native agent flow.",
     "",
     "## Canonical sources",
     "",
     "- `.flower/project.json`",
     "- `.flower/ownership.json`",
+    "- `agentic/AGENT_GUIDELINES.md`",
     ...input.architecturePolicyPaths.map((source) => `- \`${source}\``),
-    ...input.decisionPaths.map((source) => `- \`${source}\``),
+    "- `docs/decisions/` — read only decisions relevant to the task.",
     "",
     "## Project-owned notes",
     "",
     `Read \`${input.notesPath}\` when it exists. It is project-owned and must never be overwritten by adapter generation.`,
     "",
     "## Workflows",
+    "",
+    "Read the selected workflow's complete definition from the project's canonical source before acting. Its ordered steps declare exact inputs, read/write paths, effects, ownership, checks, and any required approval.",
     ""
   ];
   for (const workflow of input.workflows) {
-    lines.push(`### ${renderValue(workflow.id)} v${workflow.version}`, "");
-    lines.push(`Inputs: ${values(workflow.inputs.map((item) => `${item.id}:${item.type}${item.required ? ":required" : ""}`))}`, "");
-    lines.push(...workflow.steps.flatMap(renderStep), "");
+    lines.push(`- ${codeValue(workflow.id)} v${workflow.version}`);
   }
+  lines.push("");
   lines.push("## Capability report", "");
   if (missing.length === 0) lines.push("All capabilities required by the canonical workflows are supported.");
   else lines.push("Blocking unsupported requirements:", "", ...missing.map((item) => `- ${codeValue(item)}`));

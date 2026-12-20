@@ -31,3 +31,14 @@ test("starter includes authenticated CRUD, RLS, and visual accessibility verific
   const proxy = await readFile(new URL("../src/lib/supabase/proxy.ts", import.meta.url), "utf8");
   assert.match(proxy, /auth\.getClaims\(\)/);
 });
+
+test("browser verification is isolated from existing servers and configured Supabase projects", async () => {
+  const config = await readFile(new URL("../playwright.config.ts", import.meta.url), "utf8");
+  assert.match(config, /url: "http:\/\/127\.0\.0\.1:3100"/);
+  assert.match(config, /reuseExistingServer: false/);
+  assert.match(config, /NEXT_PUBLIC_SUPABASE_URL: ""/);
+  assert.match(config, /NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""/);
+  const browserTests = await readFile(new URL("./e2e/visual-review.spec.ts", import.meta.url), "utf8");
+  assert.match(browserTests, /page\.route\("\*\*\/\*"/);
+  assert.match(browserTests, /route\.abort\("blockedbyclient"\)/);
+});

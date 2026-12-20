@@ -1,19 +1,19 @@
 {
   "$schema": "https://flower.dev/schemas/adapter-state/v1.json",
   "schemaVersion": 1,
-  "generatorVersion": "1.1.0",
+  "generatorVersion": "1.2.0",
   "artifacts": [
     {
       "adapter": "codex",
       "path": "AGENTS.md",
-      "inputDigest": "sha256:945462b3f626e041155d230764239b6669abd02191761b405c747aa404f798b7",
-      "outputDigest": "sha256:af37d15f4bf2ae9e27ab3a6352353c61b9e3b2cb09714b3b96c8c8377354e98c"
+      "inputDigest": "sha256:4b2f4a97cd6e829994f36779d8081591112252464cbcd519a73393b89bc973c5",
+      "outputDigest": "sha256:b22a2098d6dcdce70f1e92ce89f4712286916c8bbc8de1793654ba8570bd15ff"
     },
     {
       "adapter": "github-actions",
       "path": ".github/workflows/flower-generated.yml",
-      "inputDigest": "sha256:069309f73b78b9a11ad2fe6999db623cf36030a0a8ff551e8a011c905aff12da",
-      "outputDigest": "sha256:58eaad6f499c1353ec184f4a50bdff9e75476a6fe5b3371af929ee0d19a308cf"
+      "inputDigest": "sha256:a67204c21f212afc7af86424ef638e56ff74f77644730a77bbc37f6474050bcb",
+      "outputDigest": "sha256:59fbace4921c595e51db2101fbfe755895ff8e812bf99a4b0d1507aff21ccc0b"
     }
   ]
 }

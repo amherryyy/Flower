@@ -18,7 +18,7 @@ Supabase labels `@supabase/ssr` beta and API-unstable. Its exact version is pinn
 - `npm test` checks the template contract and protected-data migration.
 - `npm run typecheck` checks TypeScript.
 - `npm run test:e2e:install` installs the Chromium browser for Playwright.
-- `npm run test:e2e` captures mobile/desktop screenshots and runs axe against the public landing page plus keyboard checks on sign-in.
+- `npm run test:e2e` starts a dedicated server on `127.0.0.1:3100` and refuses to reuse an existing server. It clears inherited Supabase settings and blocks browser requests to non-loopback hosts, so it cannot use a developer's configured Supabase project. The current browser suite checks public-page rendering and accessibility; it does not exercise live authentication or RLS.
 - `npm audit --audit-level=high` and `flower security check` review the resolved dependency graph and project policy.
 
 Screenshots go to Playwright's temporary test output and should be inspected before they are shared. axe reports automated findings only; it does not certify accessibility.
