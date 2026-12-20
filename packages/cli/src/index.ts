@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { access, lstat, readFile, readdir } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -2307,7 +2308,7 @@ async function main(): Promise<number> {
   return EXIT.invalidArguments;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   main()
     .then((exitCode) => {
       process.exitCode = exitCode;
