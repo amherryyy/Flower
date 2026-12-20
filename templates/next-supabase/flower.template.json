@@ -94,7 +94,7 @@
     {
       "source": "tests/template.test.mjs",
       "target": "tests/template.test.mjs",
-      "digest": "sha256:b476e34d2b47235a516c81307080bb79f08c994e41fc5eca98be3128cc99890b"
+      "digest": "sha256:57fec7d35ed73cfdfe184ceb270048ad90a892121f591982c6c46f04d88c024e"
     },
     {
       "source": "tsconfig.json",
@@ -136,17 +136,17 @@
     {
       "source": "README.md",
       "target": "README.md",
-      "digest": "sha256:0d64f596e4e30936077a94a362151e5bbaf2386e62935a9c30f6333d56182d05"
+      "digest": "sha256:fcef8d012a9ed0f126b10379ad2892be8196d63e9afa5b995f423038754a9a65"
     },
     {
       "source": "playwright.config.ts",
       "target": "playwright.config.ts",
-      "digest": "sha256:1a6a22cb24c06ef81206af4bdcee56e28e15c24c63ccfaa323a14bc1d09401b6"
+      "digest": "sha256:4b0a5da5f933107d0ab40d0ee10034cb3eaa4d97dda90aa6e77ba2dd46899f8a"
     },
     {
       "source": "tests/e2e/visual-review.spec.ts",
       "target": "tests/e2e/visual-review.spec.ts",
-      "digest": "sha256:d461146e561b4c1c07d4a8698934fed8707ad764eb1c5df0bc0a0526f1a5b31f"
+      "digest": "sha256:7e96f74e79a4855580dd37ce20da652fa78a69a5901b285994c72b38981b3711"
     },
     {
       "source": "package-lock.json",

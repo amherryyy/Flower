@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "flower/implement-feature",
   "version": "1.0.0",
-  "purpose": "Implement a scoped feature with meaningful behavior tests.",
+  "purpose": "Implement multi-file features with meaningful behavior tests.",
   "entrypoint": "SKILL.md",
   "compatibleFlower": {
     "minimum": "0.2.0-preview.0"
@@ -31,8 +31,8 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 2857,
-      "digest": "sha256:3443cb15ee88eae0a6181d08dc1429d96a19c5cbc4f27facbd3dd9699580e2ea"
+      "bytes": 1809,
+      "digest": "sha256:dbffd35146596d1e61342c796d70082e39ef2209d50b09a8c45a233f57cfd353"
     }
   ]
 }

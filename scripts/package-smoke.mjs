@@ -212,6 +212,7 @@ try {
   ].sort();
   if (
     !installedCodexSkill.includes("# Implement a Feature") ||
+    !installedCodexSkill.includes("Do not use for a one-file change with an obvious implementation") ||
     !installedProjectUnderstanding.includes("flower adopt . --inspect --json") ||
     !installedProjectUnderstanding.includes(".flower/project.json") ||
     !installedProjectUnderstanding.includes(".flower/adoption.json") ||
@@ -223,7 +224,7 @@ try {
     !installedSecurityReview.includes("Review Application Security") ||
     !installedSecurityReview.includes("exploit path") ||
     !installedWebDesign.includes("Design and Verify Web Interfaces") ||
-    !installedDesignIntelligence.includes("Familiar patterns are appropriate when they help users.") ||
+    !installedDesignIntelligence.includes("Common patterns and familiar typefaces are allowed when they fit the audience and improve comprehension.") ||
     !installedProjectKnowledge.includes("flower knowledge search") ||
     JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
   ) {

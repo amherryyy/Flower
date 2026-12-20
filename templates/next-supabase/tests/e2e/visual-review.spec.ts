@@ -1,6 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/*", (route) => {
+    const hostname = new URL(route.request().url()).hostname;
+    if (["127.0.0.1", "localhost", "[::1]"].includes(hostname)) return route.continue();
+    return route.abort("blockedbyclient");
+  });
+});
+
 test("landing page stays legible and accessible at phone and desktop widths", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /make room for meaningful work/i })).toBeVisible();
