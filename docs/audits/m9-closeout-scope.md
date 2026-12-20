@@ -1,6 +1,6 @@
 # M9 Closeout Scope
 
-Status: authenticated approval verified; local implementation and verification complete. Branch publication and one pull request to `main` are authorized by the exact approval below. Merge remains gated on successful hosted checks and required review; deployment and package publication are excluded.
+Status: authenticated approval verified; local implementation, cross-platform hosted verification, and code review are complete. PR #46 is authorized to merge to `main`; deployment and package publication are excluded.
 
 ## Baseline and reason for one closeout authorization
 
