@@ -133,11 +133,23 @@ try {
 
   const cli = path.join(installDirectory, "node_modules", "@amher", "cli", "dist", "index.js");
   run(process.execPath, [cli, "--version"], installDirectory);
-  run(process.execPath, [cli, "init", projectDirectory, "--name", "Package Smoke", "--skip-install"], installDirectory);
+  const initOutput = run(process.execPath, [cli, "init", projectDirectory, "--name", "Package Smoke", "--skip-install"], installDirectory);
+  const projectManifestPath = path.join(projectDirectory, ".flower", "project.json");
+  let projectManifestBeforeAdd;
+  try {
+    projectManifestBeforeAdd = await readFile(projectManifestPath, "utf8");
+  } catch (error) {
+    throw new Error(`Packed CLI init did not leave a readable project manifest. Output: ${initOutput}\n${error instanceof Error ? error.message : String(error)}`);
+  }
   run(process.execPath, [cli, "validate", projectDirectory], installDirectory);
-  run(process.execPath, [cli, "add", "auth", "--project", projectDirectory], installDirectory);
+  const addOutput = run(process.execPath, [cli, "add", "auth", "--project", projectDirectory], installDirectory);
 
-  const addedProject = JSON.parse(await readFile(path.join(projectDirectory, ".flower", "project.json"), "utf8"));
+  let addedProject;
+  try {
+    addedProject = JSON.parse(await readFile(projectManifestPath, "utf8"));
+  } catch (error) {
+    throw new Error(`Packed CLI add removed the project manifest. Before add: ${projectManifestBeforeAdd}\nAdd output: ${addOutput}\n${error instanceof Error ? error.message : String(error)}`);
+  }
   const addedAuthSource = await readFile(path.join(projectDirectory, "src", "flower", "auth.ts"), "utf8");
   if (addedProject.modules?.auth !== "1.0.0" || !addedAuthSource.includes("flowerAuthModule")) {
     throw new Error("Packed CLI did not apply the auth module to the fixture project.");
