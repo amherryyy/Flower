@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "next-supabase",
   "version": "0.2.0",
-  "description": "Thin Next.js App Router project with a Supabase client boundary",
+  "description": "Next.js App Router workspace with Supabase SSR auth, RLS-backed CRUD and browser verification",
   "stack": {
     "language": "typescript",
     "runtime": "node",
@@ -11,23 +11,164 @@
     "database": "supabase-postgres"
   },
   "files": [
-    { "source": "_gitignore", "target": ".gitignore", "digest": "sha256:36d07f0d45111c4d3e67f10c2e08b421b5ef930ddbca6c2601f0e2aa3daec89a" },
-    { "source": ".env.example", "target": ".env.example", "digest": "sha256:cb242010afc4b46d61b48b04c557f8b0fdd3fbc691f9ea5ca5476d6b9b13c277" },
-    { "source": ".flower/lock.json", "target": ".flower/lock.json", "digest": "sha256:f120e19563892b9898339f80337b86e58b60a623a63a4ba1f9af59c245b492ff", "render": true },
-    { "source": ".flower/ownership.json", "target": ".flower/ownership.json", "digest": "sha256:25f5d7ca0361c7c49b07c7a8a7f843b4e5d40aac5afb2e81f005b0172f1e55f9" },
-    { "source": ".flower/project.json", "target": ".flower/project.json", "digest": "sha256:97ce6cbd89e51f90a2ea3a0b2b544ae5706c7a29d6958359ef6410cd880581e5", "render": true },
-    { "source": ".flower/security.json", "target": ".flower/security.json", "digest": "sha256:f54f487d1cdeade1819c219a9462c0a3a1caf60c29ec23a48718caa6e9e4a12e" },
-    { "source": ".flower/uploads.json", "target": ".flower/uploads.json", "digest": "sha256:452889b3ad89bf74cb4d1a5b7a1273754df633bd27ece4998d1a65c7dfb2191a" },
-    { "source": ".github/workflows/ci.yml", "target": ".github/workflows/ci.yml", "digest": "sha256:29079260b0bf1af9c565ad40ed8855016c52f7797ab5c916043f478d172e87ab" },
-    { "source": "app/layout.tsx", "target": "app/layout.tsx", "digest": "sha256:a593135fdc0364056d5952508543f95b158929f7ec5720b0e41d5877b2c4ff34", "render": true },
-    { "source": "app/page.tsx", "target": "app/page.tsx", "digest": "sha256:ecb87c0197f19c76f62c22d064584574dfe7165302e712e54067e1a7b2f48b90", "render": true },
-    { "source": "app/styles.css", "target": "app/styles.css", "digest": "sha256:cdb628f3e2ffb6ceed664c017738e564805c64efa0312d777c75005e4e747535" },
-    { "source": "next-env.d.ts", "target": "next-env.d.ts", "digest": "sha256:39bba17f2ce9ee6e85c588995720b02494f1c62f6fb53a0bdd2420ab8157db85" },
-    { "source": "next.config.ts", "target": "next.config.ts", "digest": "sha256:41c42b56c4b5f2fc3376ebe53366fb02f02f5a39fcb804f99f77c834add23109" },
-    { "source": "package.json", "target": "package.json", "digest": "sha256:39318c9d193644d503d8121a3eb88078f7851cb1bbbf7767eb28f79cb6018b26", "render": true },
-    { "source": "src/lib/supabase/client.ts", "target": "src/lib/supabase/client.ts", "digest": "sha256:7f3433c93267def54badec81fad42c198857039799c001a5d5d4a85d5aa24a1c" },
-    { "source": "tests/template.test.mjs", "target": "tests/template.test.mjs", "digest": "sha256:0ead44ff199c98826c23f9c7c5a4650f75fa28cbd6de6bc0345e0ee92b7a5109", "render": true },
-    { "source": "tsconfig.json", "target": "tsconfig.json", "digest": "sha256:96aaf92fdf7ccae554a477cff17ad5bd6db0efd3a20437c773015ab3dd0faebf" }
+    {
+      "source": "_gitignore",
+      "target": ".gitignore",
+      "digest": "sha256:36d07f0d45111c4d3e67f10c2e08b421b5ef930ddbca6c2601f0e2aa3daec89a"
+    },
+    {
+      "source": ".env.example",
+      "target": ".env.example",
+      "digest": "sha256:cb242010afc4b46d61b48b04c557f8b0fdd3fbc691f9ea5ca5476d6b9b13c277"
+    },
+    {
+      "source": ".flower/lock.json",
+      "target": ".flower/lock.json",
+      "digest": "sha256:f120e19563892b9898339f80337b86e58b60a623a63a4ba1f9af59c245b492ff",
+      "render": true
+    },
+    {
+      "source": ".flower/ownership.json",
+      "target": ".flower/ownership.json",
+      "digest": "sha256:25f5d7ca0361c7c49b07c7a8a7f843b4e5d40aac5afb2e81f005b0172f1e55f9"
+    },
+    {
+      "source": ".flower/project.json",
+      "target": ".flower/project.json",
+      "digest": "sha256:97ce6cbd89e51f90a2ea3a0b2b544ae5706c7a29d6958359ef6410cd880581e5",
+      "render": true
+    },
+    {
+      "source": ".flower/security.json",
+      "target": ".flower/security.json",
+      "digest": "sha256:f54f487d1cdeade1819c219a9462c0a3a1caf60c29ec23a48718caa6e9e4a12e"
+    },
+    {
+      "source": ".flower/uploads.json",
+      "target": ".flower/uploads.json",
+      "digest": "sha256:452889b3ad89bf74cb4d1a5b7a1273754df633bd27ece4998d1a65c7dfb2191a"
+    },
+    {
+      "source": ".github/workflows/ci.yml",
+      "target": ".github/workflows/ci.yml",
+      "digest": "sha256:29079260b0bf1af9c565ad40ed8855016c52f7797ab5c916043f478d172e87ab"
+    },
+    {
+      "source": "app/layout.tsx",
+      "target": "app/layout.tsx",
+      "digest": "sha256:a0ff192960760c69251b50bcf379c8002bc18ec7b4f65d8f31e2e861025c9d82",
+      "render": true
+    },
+    {
+      "source": "app/page.tsx",
+      "target": "app/page.tsx",
+      "digest": "sha256:7a5b0f5c1ab803ae96046519db9d14c776c73689232ab14342d28e16f99490e4",
+      "render": true
+    },
+    {
+      "source": "app/styles.css",
+      "target": "app/styles.css",
+      "digest": "sha256:7203a187cf59ad805e78fda78c8a32599fbccf0295e60815661762d73a5c6f9e"
+    },
+    {
+      "source": "next-env.d.ts",
+      "target": "next-env.d.ts",
+      "digest": "sha256:39bba17f2ce9ee6e85c588995720b02494f1c62f6fb53a0bdd2420ab8157db85"
+    },
+    {
+      "source": "next.config.ts",
+      "target": "next.config.ts",
+      "digest": "sha256:41c42b56c4b5f2fc3376ebe53366fb02f02f5a39fcb804f99f77c834add23109"
+    },
+    {
+      "source": "package.json",
+      "target": "package.json",
+      "digest": "sha256:c04b7795f58479d4f241d035754eefdede4a947f448d5a8d73b27b54a82d3693",
+      "render": true
+    },
+    {
+      "source": "src/lib/supabase/client.ts",
+      "target": "src/lib/supabase/client.ts",
+      "digest": "sha256:ef2107fd5fc227cc71979c9d5fa0ccfb9cecd557e74cb62889230573d936f820"
+    },
+    {
+      "source": "tests/template.test.mjs",
+      "target": "tests/template.test.mjs",
+      "digest": "sha256:b476e34d2b47235a516c81307080bb79f08c994e41fc5eca98be3128cc99890b"
+    },
+    {
+      "source": "tsconfig.json",
+      "target": "tsconfig.json",
+      "digest": "sha256:96aaf92fdf7ccae554a477cff17ad5bd6db0efd3a20437c773015ab3dd0faebf"
+    },
+    {
+      "source": "app/login/page.tsx",
+      "target": "app/login/page.tsx",
+      "render": true,
+      "digest": "sha256:48089200f444554d77ae9bc2280fd500add39c5f40bded927fe10fec5e86fd3b"
+    },
+    {
+      "source": "app/auth/callback/route.ts",
+      "target": "app/auth/callback/route.ts",
+      "digest": "sha256:91bea3c04d5e7b07ad1ccb9c7819489135f8e3a4497b08923ff6ac5863668bcf"
+    },
+    {
+      "source": "app/dashboard/page.tsx",
+      "target": "app/dashboard/page.tsx",
+      "render": true,
+      "digest": "sha256:821102b1afe8e782c1db19bde4d249e7107f8dd0c5d0751efb175c33866d0830"
+    },
+    {
+      "source": "app/dashboard/actions.ts",
+      "target": "app/dashboard/actions.ts",
+      "digest": "sha256:0b5999b3fd02e6274d027afe379c38a9eed9cb4de81b18bf0661d80f6d77a3a9"
+    },
+    {
+      "source": "src/lib/supabase/server.ts",
+      "target": "src/lib/supabase/server.ts",
+      "digest": "sha256:63cb6cc77b30fd8d51c2710772bc26c787b434e855978d56e387d590eac0ea42"
+    },
+    {
+      "source": "database/migrations/202612190001_create_dashboard_items.sql",
+      "target": "database/migrations/202612190001_create_dashboard_items.sql",
+      "digest": "sha256:9763a38b89fb5dc64222edf16415ab501c75bc5003a59df8c4bc869c2bf5f7e6"
+    },
+    {
+      "source": "README.md",
+      "target": "README.md",
+      "digest": "sha256:0d64f596e4e30936077a94a362151e5bbaf2386e62935a9c30f6333d56182d05"
+    },
+    {
+      "source": "playwright.config.ts",
+      "target": "playwright.config.ts",
+      "digest": "sha256:1a6a22cb24c06ef81206af4bdcee56e28e15c24c63ccfaa323a14bc1d09401b6"
+    },
+    {
+      "source": "tests/e2e/visual-review.spec.ts",
+      "target": "tests/e2e/visual-review.spec.ts",
+      "digest": "sha256:d461146e561b4c1c07d4a8698934fed8707ad764eb1c5df0bc0a0526f1a5b31f"
+    },
+    {
+      "source": "package-lock.json",
+      "target": "package-lock.json",
+      "digest": "sha256:6899e2d056c1e6958bffc22951e3668798810384431f99bfec20717d953dea65",
+      "render": true
+    },
+    {
+      "source": "src/lib/supabase/proxy.ts",
+      "target": "src/lib/supabase/proxy.ts",
+      "digest": "sha256:70711c2d9f03cdcdb8e12cfb70379fe2159625f20f864c1dcf0a070c4e7b7af9"
+    },
+    {
+      "source": "proxy.ts",
+      "target": "proxy.ts",
+      "digest": "sha256:25c020127edd4a8f8c2afaf7af2f752142cbe258760719198943f473541f63cb"
+    }
   ],
-  "verificationScripts": ["test", "typecheck", "lint", "build"]
+  "verificationScripts": [
+    "test",
+    "typecheck",
+    "lint",
+    "build"
+  ]
 }

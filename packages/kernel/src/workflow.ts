@@ -349,11 +349,6 @@ export async function executeWorkflow(
   ) {
     throw new WorkflowExecutionError("Workflow plan is not bound to the supplied definition", "workflow.planDrift");
   }
-  const validatedInputs = validateInputs(workflow, inputs);
-  if (digest(validatedInputs) !== plan.inputDigest) {
-    throw new WorkflowExecutionError("Workflow inputs changed after planning", "workflow.inputDrift");
-  }
-
   const requiresDurablePlan = plan.steps.some((step) => step.action === APPROVAL_ACTION);
   if (requiresDurablePlan && !journalStore.savePlan) {
     throw new WorkflowExecutionError("Approval workflows require durable plan persistence before execution", "workflow.planPersistenceUnavailable");
@@ -383,6 +378,24 @@ export async function executeWorkflow(
   const stored = await journalStore.load(plan.planId);
   const journal = stored ?? initialJournal(plan);
   verifyJournal(journal, plan);
+  let validatedInputs: Record<string, string | number | boolean>;
+  if (options.resumeAtApproval) {
+    const currentStep = plan.steps[journal.nextStepIndex];
+    if (!stored || journal.status !== "awaiting-approval" || !currentStep || currentStep.action !== APPROVAL_ACTION) {
+      throw new WorkflowExecutionError(
+        "Input-free recovery is limited to an existing journal paused at an approval step",
+        "workflow.resumeStateInvalid"
+      );
+    }
+    // The original values are intentionally not persisted. Only the remaining approval and
+    // context-free CLI actions run, while the immutable plan and journal retain their digests.
+    validatedInputs = {};
+  } else {
+    validatedInputs = validateInputs(workflow, inputs);
+    if (digest(validatedInputs) !== plan.inputDigest) {
+      throw new WorkflowExecutionError("Workflow inputs changed after planning", "workflow.inputDrift");
+    }
+  }
 
   const approvalSteps = new Set(plan.steps.filter((step) => step.action === APPROVAL_ACTION).map((step) => step.id));
   const providedEvidence = options.approvalEvidence ?? [];

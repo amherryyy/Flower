@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { access, lstat, readFile, readdir } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -92,6 +93,16 @@ const EXIT = {
   securityPolicy: 6,
   partial: 8
 } as const;
+
+export function workflowApprovalBodies(taskId: string | undefined, planId: string, digest: string): readonly [string, string] {
+  const milestone = /^m(\d+)(?:-|$)/i.exec(taskId ?? "")?.[1];
+  const marker = milestone ? `M${milestone}` : "M8";
+  return [`APPROVE ${marker} ${planId} ${digest}`, `APPROVE M8 ${planId} ${digest}`];
+}
+
+export function workflowPublicationBranch(taskId: string | undefined): string {
+  return taskId === "m9-closeout" ? "codex/m9-design-intelligence" : "codex/m8-stable-toolkit";
+}
 
 interface ParsedArguments {
   command?: string;
@@ -942,7 +953,8 @@ function printHelp(): void {
   process.stdout.write("  flower doctor [project-path] [--json]\n");
   process.stdout.write("  flower status [project-path] [--json]\n");
   process.stdout.write("  flower workflow select --summary <text> [--files <paths>] [--external-effects <ids>] [--persist] [--json]\n");
-  process.stdout.write("  flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+  process.stdout.write("  flower workflow run --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+  process.stdout.write("  flower workflow resume --plan-id <id> [--task-id <id>] [--summary <text>] [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
   process.stdout.write("  flower verify [project-path] [--profile quick|standard|critical] [--json]\n");
   process.stdout.write("  flower update --plan [--release-package <path>] [--project <path>] [--dry-run] [--json]\n");
   process.stdout.write("  flower update --apply <plan-id> [--approve <ids>] [--project <path>] [--json]\n");
@@ -1948,10 +1960,14 @@ async function main(): Promise<number> {
     if (args.target === "run" || args.target === "resume") {
       const unsupported = unsupportedValueOptions(args, ["project", "plan-id", "task-id", "summary", "approval-evidence"]);
       const planId = args.values["plan-id"] ?? "";
-      const taskId = args.values["task-id"] ?? "";
-      const summary = args.values.summary ?? "";
-      if (unsupported.length > 0 || !/^workflow-[a-f0-9]{12}$/.test(planId) || !taskId || !summary || args.dryRun || args.initializeGit || !args.install) {
-        process.stderr.write("Usage: flower workflow run|resume --plan-id <id> --task-id <id> --summary <text> [--project <path>] [--approval-evidence <json>] [--delegation-completed] [--json]\n");
+      const taskId = args.values["task-id"];
+      const summary = args.values.summary;
+      const resumeAtApproval = args.target === "resume" && !summary;
+      if (unsupported.length > 0 || !/^workflow-[a-f0-9]{12}$/.test(planId) ||
+          (args.target === "run" && (!taskId || !summary)) ||
+          (args.target === "resume" && !resumeAtApproval && (!taskId || !summary)) ||
+          args.dryRun || args.initializeGit || !args.install) {
+        process.stderr.write("Usage: flower workflow run --plan-id <id> --task-id <id> --summary <text>; resume accepts the original inputs or --plan-id with an optional --task-id when paused at approval.\n");
         return EXIT.invalidArguments;
       }
       const projectRoot = path.resolve(args.values.project ?? process.cwd());
@@ -2005,16 +2021,17 @@ async function main(): Promise<number> {
             return { writes: [], externalEffects: ["process.execute"] };
           }],
           ["external.perform", async ({ step }) => {
-            if (!step.externalEffects.includes("network.publish")) throw new Error("CLI only verifies the approved M8 branch publication effect.");
+            if (!step.externalEffects.includes("network.publish")) throw new Error("CLI only verifies an approved Flower branch publication effect.");
+            const targetBranch = workflowPublicationBranch(taskId);
             const local = spawnSync("git", ["-C", projectRoot, "rev-parse", "HEAD"], { encoding: "utf8", windowsHide: true });
-            if (local.error || local.status !== 0) throw new Error("Could not identify the local M8 checkpoint commit.");
-            const remoteResponse = await fetch("https://api.github.com/repos/amherryyy/Flower/git/ref/heads/codex/m8-stable-toolkit", {
+            if (local.error || local.status !== 0) throw new Error("Could not identify the local checkpoint commit.");
+            const remoteResponse = await fetch(`https://api.github.com/repos/amherryyy/Flower/git/ref/heads/${targetBranch}`, {
               headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" }
             });
-            if (!remoteResponse.ok) throw new Error("Could not verify the approved M8 branch on GitHub.");
+            if (!remoteResponse.ok) throw new Error(`Could not verify the approved branch '${targetBranch}' on GitHub.`);
             const remote = await remoteResponse.json() as { object?: { sha?: string }; ref?: string };
-            if (remote.ref !== "refs/heads/codex/m8-stable-toolkit" || remote.object?.sha !== local.stdout.trim()) {
-              throw new Error("The approved M8 branch is not published at the current local commit.");
+            if (remote.ref !== `refs/heads/${targetBranch}` || remote.object?.sha !== local.stdout.trim()) {
+              throw new Error(`The approved branch '${targetBranch}' is not published at the current local commit.`);
             }
             return { writes: [], externalEffects: ["network.publish"] };
           }],
@@ -2032,18 +2049,23 @@ async function main(): Promise<number> {
           if (!repoResponse.ok || !commentResponse.ok) return false;
           const repo = await repoResponse.json() as { owner?: { login?: string; id?: number } };
           const comment = await commentResponse.json() as { body?: string; issue_url?: string; user?: { login?: string; id?: number } };
-          return repo.owner?.login === evidence.approverLogin && repo.owner.id === evidence.approverId &&
-            comment.user?.login === evidence.approverLogin && comment.user.id === evidence.approverId &&
-            comment.issue_url?.endsWith(`/issues/${evidence.issueNumber}`) === true &&
-            comment.body?.trim() === `APPROVE M8 ${planId} ${persisted.plan.digest}`;
+            return repo.owner?.login === evidence.approverLogin && repo.owner.id === evidence.approverId &&
+              comment.user?.login === evidence.approverLogin && comment.user.id === evidence.approverId &&
+              comment.issue_url?.endsWith(`/issues/${evidence.issueNumber}`) === true &&
+              workflowApprovalBodies(taskId, planId, persisted.plan.digest).includes(comment.body?.trim() ?? "");
         };
         const journal = await executeWorkflow(
           persisted.plan,
           persisted.workflow,
-          { taskId, summary },
+          taskId && summary ? { taskId, summary } : {},
           handlers,
           store,
-          { approvalEvidence, verifyApproval, ownership: JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest }
+          {
+            approvalEvidence,
+            verifyApproval,
+            ownership: JSON.parse(await readFile(path.join(projectRoot, ".flower", "ownership.json"), "utf8")) as OwnershipManifest,
+            ...(resumeAtApproval ? { resumeAtApproval: true } : {})
+          }
         );
         if (args.json) process.stdout.write(`${JSON.stringify({ command: `workflow-${args.target}`, ...journal, checks: workflowCheckResults }, null, 2)}\n`);
         else process.stdout.write(`Workflow ${journal.status}; next step ${journal.nextStepIndex + 1}/${journal.steps.length}; plan ${journal.planId}.\n`);
@@ -2286,11 +2308,13 @@ async function main(): Promise<number> {
   return EXIT.invalidArguments;
 }
 
-main()
-  .then((exitCode) => {
-    process.exitCode = exitCode;
-  })
-  .catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : "Unexpected Flower error"}\n`);
-    process.exitCode = EXIT.failure;
-  });
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
+  main()
+    .then((exitCode) => {
+      process.exitCode = exitCode;
+    })
+    .catch((error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? error.message : "Unexpected Flower error"}\n`);
+      process.exitCode = EXIT.failure;
+    });
+}

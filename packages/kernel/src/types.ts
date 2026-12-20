@@ -1077,6 +1077,8 @@ export interface WorkflowRunOptions {
   approvalEvidence?: readonly WorkflowApprovalEvidence[];
   verifyApproval?: (evidence: WorkflowApprovalEvidence) => Promise<boolean>;
   ownership?: OwnershipManifest;
+  /** Resume a persisted workflow only when it is paused at an approval step; no original input values are replayed. */
+  resumeAtApproval?: boolean;
 }
 
 export type AgentAdapterId = "codex" | "claude" | "github-actions";

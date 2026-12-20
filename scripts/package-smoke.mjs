@@ -133,11 +133,23 @@ try {
 
   const cli = path.join(installDirectory, "node_modules", "@amher", "cli", "dist", "index.js");
   run(process.execPath, [cli, "--version"], installDirectory);
-  run(process.execPath, [cli, "init", projectDirectory, "--name", "Package Smoke", "--skip-install"], installDirectory);
+  const initOutput = run(process.execPath, [cli, "init", projectDirectory, "--name", "Package Smoke", "--skip-install"], installDirectory);
+  const projectManifestPath = path.join(projectDirectory, ".flower", "project.json");
+  let projectManifestBeforeAdd;
+  try {
+    projectManifestBeforeAdd = await readFile(projectManifestPath, "utf8");
+  } catch (error) {
+    throw new Error(`Packed CLI init did not leave a readable project manifest. Output: ${initOutput}\n${error instanceof Error ? error.message : String(error)}`);
+  }
   run(process.execPath, [cli, "validate", projectDirectory], installDirectory);
-  run(process.execPath, [cli, "add", "auth", "--project", projectDirectory], installDirectory);
+  const addOutput = run(process.execPath, [cli, "add", "auth", "--project", projectDirectory], installDirectory);
 
-  const addedProject = JSON.parse(await readFile(path.join(projectDirectory, ".flower", "project.json"), "utf8"));
+  let addedProject;
+  try {
+    addedProject = JSON.parse(await readFile(projectManifestPath, "utf8"));
+  } catch (error) {
+    throw new Error(`Packed CLI add removed the project manifest. Before add: ${projectManifestBeforeAdd}\nAdd output: ${addOutput}\n${error instanceof Error ? error.message : String(error)}`);
+  }
   const addedAuthSource = await readFile(path.join(projectDirectory, "src", "flower", "auth.ts"), "utf8");
   if (addedProject.modules?.auth !== "1.0.0" || !addedAuthSource.includes("flowerAuthModule")) {
     throw new Error("Packed CLI did not apply the auth module to the fixture project.");
@@ -182,6 +194,8 @@ try {
   const installedCodeIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-code-intelligence", "SKILL.md"), "utf8");
   const installedEngineeringAutomation = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-engineering-automation", "SKILL.md"), "utf8");
   const installedSecurityReview = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-security-review", "SKILL.md"), "utf8");
+  const installedWebDesign = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-web-design", "SKILL.md"), "utf8");
+  const installedDesignIntelligence = await readFile(path.join(pythonProjectDirectory, ".agents", "skills", "flower-web-design", "references", "design-intelligence.md"), "utf8");
   const installedRetrievalEvaluator = path.join(pythonProjectDirectory, ".agents", "skills", "flower-evaluate-retrieval", "scripts", "evaluate-retrieval.mjs");
   const skillState = JSON.parse(await readFile(path.join(pythonProjectDirectory, ".flower", "generated", "agent-skills.json"), "utf8"));
   const expectedSkillIds = [
@@ -193,7 +207,8 @@ try {
     "flower-code-intelligence",
     "flower-engineering-automation",
     "flower-security-review",
-    "flower-understand-project"
+    "flower-understand-project",
+    "flower-web-design"
   ].sort();
   if (
     !installedCodexSkill.includes("# Implement a Feature") ||
@@ -207,6 +222,8 @@ try {
     !installedEngineeringAutomation.includes("flower engineering verify --project . --json") ||
     !installedSecurityReview.includes("Review Application Security") ||
     !installedSecurityReview.includes("exploit path") ||
+    !installedWebDesign.includes("Design and Verify Web Interfaces") ||
+    !installedDesignIntelligence.includes("Familiar patterns are appropriate when they help users.") ||
     !installedProjectKnowledge.includes("flower knowledge search") ||
     JSON.stringify(skillState.skills.map(({ id }) => id)) !== JSON.stringify(expectedSkillIds)
   ) {

@@ -118,6 +118,51 @@ describe("local workflow journal store", () => {
     expect(calls).toEqual(["preflight", "implement"]);
   });
 
+  it("recovers an approval pause by plan id without retaining original input values", async () => {
+    const root = await projectRoot();
+    const definition = workflow();
+    const inputs = { summary: "private summary retained only as a digest" };
+    const store = new LocalWorkflowJournalStore(root);
+    const plan = createWorkflowPlan(await schema(), definition, inputs, ["project.validate", "agent.delegate"]);
+    const calls: Array<{ step: string; inputKeys: string[] }> = [];
+    const handlers = new Map<string, WorkflowActionHandler>([
+      ["project.validate", async ({ step }) => { calls.push({ step: step.id, inputKeys: [] }); return { writes: [], externalEffects: [] }; }],
+      ["agent.delegate", async ({ step, inputs: resumedInputs }) => {
+        calls.push({ step: step.id, inputKeys: Object.keys(resumedInputs) });
+        return { writes: ["src/feature.ts"], externalEffects: ["agent.invoke"] };
+      }]
+    ]);
+    await executeWorkflow(plan, definition, inputs, handlers, store, { ownership });
+
+    const completed = await executeWorkflow(plan, definition, {}, handlers, store, {
+      resumeAtApproval: true,
+      approvalEvidence: [{
+        provider: "github", repository: "example/Flower", issueNumber: 7, commentId: 9,
+        approverLogin: "example-owner", approverId: 42, planId: plan.planId,
+        planDigest: plan.digest, stepId: "approve"
+      }],
+      verifyApproval: async () => true,
+      ownership
+    });
+    expect(completed.status).toBe("completed");
+    expect(calls).toEqual([{ step: "preflight", inputKeys: [] }, { step: "implement", inputKeys: [] }]);
+    const storedPlan = await readFile(path.join(root, ".flower", "journal", "workflows", `${plan.planId}.plan.json`), "utf8");
+    expect(storedPlan).not.toContain(inputs.summary);
+  });
+
+  it("does not allow input-free recovery before an existing approval pause", async () => {
+    const definition = workflow();
+    const inputs = { summary: "safe" };
+    const plan = createWorkflowPlan(await schema(), definition, inputs, ["project.validate", "agent.delegate"]);
+    const store = new LocalWorkflowJournalStore(await projectRoot());
+    await expect(executeWorkflow(plan, definition, {}, new Map([
+      ["project.validate", async () => ({ writes: [], externalEffects: [] })],
+      ["agent.delegate", async () => ({ writes: ["src/feature.ts"], externalEffects: ["agent.invoke"] })]
+    ]), store, { resumeAtApproval: true, ownership })).rejects.toMatchObject<Partial<WorkflowExecutionError>>({
+      code: "workflow.resumeStateInvalid"
+    });
+  });
+
   it("detects checksum corruption and unsafe journal identifiers", async () => {
     const root = await projectRoot();
     const definition = workflow();
