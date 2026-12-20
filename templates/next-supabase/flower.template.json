@@ -94,7 +94,7 @@
     {
       "source": "tests/template.test.mjs",
       "target": "tests/template.test.mjs",
-      "digest": "sha256:ac9ec61d5e0e24d33b5dd897a2b7f819751bf246bb7de495d6bffdd24b88a82a"
+      "digest": "sha256:b476e34d2b47235a516c81307080bb79f08c994e41fc5eca98be3128cc99890b"
     },
     {
       "source": "tsconfig.json",
@@ -105,7 +105,7 @@
       "source": "app/login/page.tsx",
       "target": "app/login/page.tsx",
       "render": true,
-      "digest": "sha256:8bde0c13c1b96560986bbd6f17a0990e58d02949a26e07327a458227d120eb4d"
+      "digest": "sha256:48089200f444554d77ae9bc2280fd500add39c5f40bded927fe10fec5e86fd3b"
     },
     {
       "source": "app/auth/callback/route.ts",
