@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:0ab724c65efbcb744f6cfee9f14b36b125e738b326622c95399c8986216ce216",
+  "digest": "sha256:fede513c689c5314f779b1b8499a0ccfce00dcb369e756c02e82bd14e4a6265a",
   "skills": [
     {
       "id": "flower-code-intelligence",
@@ -98,11 +98,11 @@
     },
     {
       "id": "flower-web-design",
-      "digest": "sha256:5f2b62757b85e9114d0edbfd6f82f2e0794fa7f1c2a6b4c280e69fefd4770399",
+      "digest": "sha256:f4ac93d8206b3f6f449889384994feaea590426c14c9a2696aaa0c556a9ef8c9",
       "files": [
         {
           "path": ".agents/skills/flower-web-design/references/design-intelligence.md",
-          "digest": "sha256:af1a5c390257f3a58a955baac8565daa75030250a7e881db3cf4fc3607a051ae"
+          "digest": "sha256:883cb46970396653f8aa66b6f0d5ee6e130dd118984249c5147e89b9892e17be"
         },
         {
           "path": ".agents/skills/flower-web-design/references/design-review.md",
@@ -114,7 +114,7 @@
         },
         {
           "path": ".agents/skills/flower-web-design/references/interaction-design.md",
-          "digest": "sha256:9f9da13e4b2dd77cfb8abcf42c94d935b39b04ea40f1d0c3eeebcf09561f3829"
+          "digest": "sha256:87e67f87975dcbaea4d114e5f1f59904ecc0ab43ab9065f96d192473ca8d89ea"
         },
         {
           "path": ".agents/skills/flower-web-design/references/visual-verification.md",

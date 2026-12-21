@@ -5,6 +5,7 @@ Load this reference only when the task involves motion, touch-first behavior, ic
 ## Purposeful interaction
 
 - First ask what the response helps a person understand or complete. Frequent edits to grades, quantities, tables, and filters should stay immediate. Static feedback is often the clearest result; motion may correctly be zero.
+- When an edit changes shared product data, refresh every dependent total, recommendation, and preview in the same interaction; test the data change through each connected view so stale derived values do not survive.
 - Prefer the least costly mechanism already present: CSS for a tiny transient state, the platform for focus and validation, and no code for an effect that adds no information. Do not animate data to imply a change before it is committed.
 - When an action needs feedback, make its state visible and reversible where practical: pressed, loading, success, error, or focus. Keep a loading-to-success sequence short, allow repeated input to interrupt it, and do not make keyboard users wait for decorative settling.
 - For file or camera workflows, acknowledge selection immediately with filenames, count, previews when useful, and removal; name the next action. Cover progress, cancellation, retry after recoverable errors, and a clear success result across the full journey. Keep selected inputs available when retrying.

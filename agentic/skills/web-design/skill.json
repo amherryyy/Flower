@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "flower/web-design",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "purpose": "Design and verify web interfaces using relevant project-specific guidance and rendered evidence.",
   "entrypoint": "SKILL.md",
   "compatibleFlower": {
@@ -36,8 +36,8 @@
     },
     {
       "path": "references/design-intelligence.md",
-      "bytes": 5532,
-      "digest": "sha256:af1a5c390257f3a58a955baac8565daa75030250a7e881db3cf4fc3607a051ae"
+      "bytes": 5825,
+      "digest": "sha256:883cb46970396653f8aa66b6f0d5ee6e130dd118984249c5147e89b9892e17be"
     },
     {
       "path": "references/frontend-design.md",
@@ -56,8 +56,8 @@
     },
     {
       "path": "references/interaction-design.md",
-      "bytes": 4854,
-      "digest": "sha256:9f9da13e4b2dd77cfb8abcf42c94d935b39b04ea40f1d0c3eeebcf09561f3829"
+      "bytes": 5071,
+      "digest": "sha256:87e67f87975dcbaea4d114e5f1f59904ecc0ab43ab9065f96d192473ca8d89ea"
     }
   ],
   "$schema": "../../../schemas/skill/v1.json"
