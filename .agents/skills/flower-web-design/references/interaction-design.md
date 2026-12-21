@@ -7,6 +7,7 @@ Load this reference only when the task involves motion, touch-first behavior, ic
 - First ask what the response helps a person understand or complete. Frequent edits to grades, quantities, tables, and filters should stay immediate. Static feedback is often the clearest result; motion may correctly be zero.
 - Prefer the least costly mechanism already present: CSS for a tiny transient state, the platform for focus and validation, and no code for an effect that adds no information. Do not animate data to imply a change before it is committed.
 - When an action needs feedback, make its state visible and reversible where practical: pressed, loading, success, error, or focus. Keep a loading-to-success sequence short, allow repeated input to interrupt it, and do not make keyboard users wait for decorative settling.
+- For file or camera workflows, acknowledge selection immediately with filenames, count, previews when useful, and removal; name the next action. Cover progress, cancellation, retry after recoverable errors, and a clear success result across the full journey. Keep selected inputs available when retrying.
 - Respect `prefers-reduced-motion`; do not make hover the only explanation or feedback. Restrict hover-only polish to devices that actually hover. Avoid ambient movement and motion on every row.
 - Test realistic edge states and repeated operations: empty and long lists, names near field limits, mixed status/grade data, narrow screens, fast repeated edits, failed validation, and recovery. Keep stress fixtures out of production UI.
 
