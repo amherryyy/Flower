@@ -17,6 +17,8 @@ Prioritize blockers and usability failures, then consistency and polish. Tie eac
 
 For a meaningful redesign, compare two or three materially different directions with the same product content at desktop and phone sizes. Score each dimension 1 (clear defect), 3 (works with friction), or 5 (strong evidence) and attach a screenshot or interaction example:
 
+For application workspaces, a direction counts as structurally different only when navigation, information grouping, workspace composition, or task flow changes. Recoloring the same cards and columns does not create a new concept.
+
 - Product fit and originality: does the visual language come from this product and audience, without borrowing a recognizable interface?
 - Hierarchy and typography: can users scan and understand priority, labels, and numerical data?
 - Interaction quality: are actions discoverable, feedback immediate, and recovery clear?
@@ -24,5 +26,7 @@ For a meaningful redesign, compare two or three materially different directions 
 - Performance: does the interface stay responsive, and are large visual or motion costs justified?
 
 Keep the dimensions separate; do not average away a blocker or treat the score as objective truth. Use it to expose trade-offs, record the selected direction and why it fits the product, and name remaining defects. Automated anti-pattern checks can prompt inspection but cannot judge originality, taste, or task fit.
+
+For this owner's productivity applications, avoid decorative colored card edges, hard colored offset shadows, faux three-dimensional treatments, and dashboard ornament. Confirm that every border, raised surface, badge, or motion treatment communicates structure, state, or interaction.
 
 Never report “looks good” without inspecting the rendered result. Report untested routes, browser engines, viewports, assistive technologies, and environment dependencies.

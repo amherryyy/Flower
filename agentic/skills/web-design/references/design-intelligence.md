@@ -14,6 +14,27 @@ Use the smallest relevant context set. This is a decision process, not a house s
 
 Choose detail density from the work: a portfolio may use deliberate narrative pacing; an operational dashboard may need compact, scanable tables; a shop may foreground product comparison and buying confidence. Do not make these distinct products share a composition, color palette, type pairing, or component rhythm merely because they use Flower.
 
+## Application workspace composition
+
+- For productivity tools, map navigation, the primary work surface, contextual actions, and supporting inspectors before choosing colors or surface treatments. Alternatives should differ in information architecture or task flow, not only typography and palette.
+- Keep orientation and global commands predictable while letting the active work area own attention. Put row actions beside their records; keep secondary settings and policies available without making them compete with everyday work.
+- Choose density from the user's real records. Use compact structured rows, stable numeric alignment, meaningful section labels, and enough spacing for touch and text scaling. Keep mobile priorities equivalent without forcing wide tables onto narrow screens.
+- Use neutral surfaces and restrained separators for structure. Reserve semantic colors for real states. Add elevation only when an element is an overlay or a deliberately raised, interactive surface; avoid decorative colored edge accents and hard offset shadows for this owner's productivity interfaces.
+- Treat dark and light themes as the same information system: adapt surface levels, foregrounds, borders, focus, and status contrast together. Use motion to confirm a state change, not to decorate an idle workspace.
+- Review the entire journey with realistic long records, empty and completed states, editing, settings, and import review. Verify desktop and phone layouts in both themes; a palette change is not a substitute for a structural comparison.
+
+These references inform principles, not interface copying or wholesale system adoption:
+
+- VS Code UX Guidelines: https://code.visualstudio.com/api/ux-guidelines/overview
+- Linear, “A calmer interface for a product in motion”: https://linear.app/now/behind-the-latest-design-refresh
+- GitHub Primer Product UI: https://primer.style/product/
+- IBM Carbon Design System: https://carbondesignsystem.com/
+- Atlassian elevation: https://atlassian.design/foundations/elevation/
+- Microsoft Fluent 2: https://fluent2.microsoft.design/
+- GNOME Human Interface Guidelines: https://developer.gnome.org/hig/
+- Apple Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/
+- Material Design 3: https://m3.material.io/
+
 ## Selective external tools and sources
 
 - If Impeccable's local `impeccable detect` CLI is already installed or the project explicitly includes it, run it against changed frontend sources. Its deterministic findings flag possible implementation issues; it cannot choose a brand or judge originality. Do not download or install it implicitly.
