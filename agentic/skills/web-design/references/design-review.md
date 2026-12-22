@@ -13,6 +13,8 @@ Review the requested task and adjacent implementation, then evaluate the rendere
 
 Prioritize blockers and usability failures, then consistency and polish. Tie each finding to a route, viewport, interaction, screenshot, or DOM element. Distinguish defects from preferences. Do not grade against a universal aesthetic.
 
+Check whether each view has one main job and whether secondary details can be revealed only when useful. Remove repeated headings, status text, and instructions without hiding necessary meaning. For confirmed rejected treatments, inspect the winning cascade and active, focus, dark-mode, and responsive selectors to ensure the source border, inset line, shadow, transform, gradient, or pseudo-element is gone. Compare visible text, primary task steps, and viewport occupancy before and after; keep actions discoverable and keyboard accessible.
+
 ## Lightweight quality scorecard
 
 For a meaningful redesign, compare two or three materially different directions with the same product content at desktop and phone sizes. Score each dimension 1 (clear defect), 3 (works with friction), or 5 (strong evidence) and attach a screenshot or interaction example:

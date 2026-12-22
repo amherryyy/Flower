@@ -8,9 +8,11 @@ Use the smallest relevant context set. This is a decision process, not a house s
 4. Make the content and product behavior carry the visual identity. Prefer real objects, user language, and meaningful data hierarchy over decorative claims, filler prose, invented statistics, stock-like illustrations, and empty interface chrome.
    Reuse information the product already holds to prefill related tasks and update dependent totals or views when that information changes. Make derived values traceable to their inputs, keep hypothetical values separate from records, and require an explicit action before applying estimates.
 5. Before adding a visual element, ask what product information, hierarchy, navigation, feedback, or interaction it provides. Remove it when the same job is already done elsewhere. Avoid turning any anti-pattern list into universal aesthetic restrictions.
-6. Review a rendered screen at the target sizes. Compare it with the current version where available. Assess whether its visual choices could plausibly belong to this product and audience, whether the first action and most important information are obvious, and whether responsive reflow preserves the same priorities.
-7. For imported or computed data, provide a direct correction path after review and make the next useful action clear. State accurately whether changes are saved, temporary, or ready for export; never imply persistence that the product has not confirmed.
-8. Use automated detectors as prompts for human review, not as a style judge or quality score. Fix relevant findings; document and suppress false positives locally when supported. Keep accessibility, keyboard interaction, responsive behavior, and reduced motion in the same review loop.
+6. Reduce cognitive load with progressive disclosure. Keep each view centered on its task, show the primary action and necessary state, then reveal secondary controls or policy detail in context. Explain unfamiliar consequences beside the relevant control; remove copy that only repeats its label or an already visible value.
+7. Reuse information the product already holds across related views, but show the calculation basis and keep estimates distinct from confirmed records. Provide the next useful action where the user needs it.
+8. Review a rendered screen at the target sizes. Compare it with the current version where available. Assess whether the first action and most important information are obvious and whether responsive reflow preserves those priorities.
+9. When a user rejects a specific treatment, trace it through the full CSS cascade, component state, pseudo-elements, borders, shadows, transforms, and theme overrides. Remove the source treatment instead of layering a compensating override. Keep the preference scoped to the product and context that confirmed it.
+10. Use automated detectors as prompts for human review, not as a style judge or quality score. Fix relevant findings; document and suppress false positives locally when supported. Keep accessibility, keyboard interaction, responsive behavior, and reduced motion in the same review loop.
 
 Choose detail density from the work: a portfolio may use deliberate narrative pacing; an operational dashboard may need compact, scanable tables; a shop may foreground product comparison and buying confidence. Do not make these distinct products share a composition, color palette, type pairing, or component rhythm merely because they use Flower.
 
@@ -70,6 +72,8 @@ This independently written procedure selectively adapts workflows and checklists
 - Impeccable (Apache-2.0; optional deterministic local detector): https://github.com/pbakaus/impeccable
 - Google Labs, `DESIGN.md` (Apache-2.0 repository): https://github.com/google-labs-code/design.md
 - Vercel Labs, Web Interface Guidelines (MIT): https://github.com/vercel-labs/web-interface-guidelines
+- ChatGPT mobile experience (official help; study its separation of Home and secondary tools and its pinned shortcuts): https://help.openai.com/en/articles/20001723-using-the-new-experience-in-the-chatgpt-mobile-app
+- ChatGPT desktop app (official help; study its clear top-level Chat/Work destinations and project discovery): https://help.openai.com/en/articles/20001276-moving-to-the-new-chatgpt-desktop-app
 - UI UX Pro Max (do not redistribute its disputed subskill data): https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/issues/544
 - i-cant-design (upstream MIT metadata does not establish third-party source rights): https://github.com/zatrodev/i-cant-design
 - Playwright (Apache-2.0): https://github.com/microsoft/playwright
