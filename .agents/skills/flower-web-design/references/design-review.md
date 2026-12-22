@@ -13,4 +13,16 @@ Review the requested task and adjacent implementation, then evaluate the rendere
 
 Prioritize blockers and usability failures, then consistency and polish. Tie each finding to a route, viewport, interaction, screenshot, or DOM element. Distinguish defects from preferences. Do not grade against a universal aesthetic.
 
+## Lightweight quality scorecard
+
+For a meaningful redesign, compare two or three materially different directions with the same product content at desktop and phone sizes. Score each dimension 1 (clear defect), 3 (works with friction), or 5 (strong evidence) and attach a screenshot or interaction example:
+
+- Product fit and originality: does the visual language come from this product and audience, without borrowing a recognizable interface?
+- Hierarchy and typography: can users scan and understand priority, labels, and numerical data?
+- Interaction quality: are actions discoverable, feedback immediate, and recovery clear?
+- Accessibility and responsiveness: do keyboard, focus, text scaling, touch, and narrow layouts work?
+- Performance: does the interface stay responsive, and are large visual or motion costs justified?
+
+Keep the dimensions separate; do not average away a blocker or treat the score as objective truth. Use it to expose trade-offs, record the selected direction and why it fits the product, and name remaining defects. Automated anti-pattern checks can prompt inspection but cannot judge originality, taste, or task fit.
+
 Never report “looks good” without inspecting the rendered result. Report untested routes, browser engines, viewports, assistive technologies, and environment dependencies.

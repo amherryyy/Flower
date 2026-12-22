@@ -11,3 +11,7 @@ Use type scale and spacing to signal importance. Keep body text readable, line l
 Make design choices specific to the brief and product evidence. Do not add trend-driven gradients, glass effects, oversized type, card grids, or animations by default; use them only when they serve this product. Do not ban these patterns globally either.
 
 After implementation, inspect the actual route and verify narrow/wide layouts, core interactions, keyboard states, and error/empty states. Ask a code or accessibility reviewer only when independent review resolves a meaningful risk; do not create a separate design agent for routine work.
+
+## Flutter and Dart
+
+For mobile work, design for the platform and task before translating a web composition. Use adaptive Material or Cupertino components where they match user expectations; reserve system insets with `SafeArea`, and use `MediaQuery` text scaling and `LayoutBuilder` for content-driven layouts. Keep primary actions reachable, touch targets comfortable, and dense data usable without forcing the whole screen sideways. Provide semantics, keyboard/focus behavior for desktop and web builds, and a clear state for loading, empty, error, and success. Respect the platform's reduced-motion preference. Validate on actual phone-sized viewports and at enlarged text sizes; do not assume hover, pointer precision, or web-only navigation patterns on touch devices.
