@@ -56,8 +56,8 @@
     },
     {
       "path": "references/interaction-design.md",
-      "bytes": 5071,
-      "digest": "sha256:87e67f87975dcbaea4d114e5f1f59904ecc0ab43ab9065f96d192473ca8d89ea"
+      "bytes": 5347,
+      "digest": "sha256:8ccf7aa392979fee384db258c6fe56a01f713f61fbda6c867c780cfcebbbf2c0"
     }
   ],
   "$schema": "../../../schemas/skill/v1.json"
