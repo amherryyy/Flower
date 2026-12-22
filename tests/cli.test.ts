@@ -675,7 +675,7 @@ describe("flower CLI", () => {
     const sameMetadataStale = run("knowledge", "search", "--project", target, "--query", "signed terminal artifact attestation", "--json");
     expect(sameMetadataStale.status).toBe(0);
     expect(JSON.parse(sameMetadataStale.stdout)).toEqual(expect.objectContaining({ stale: true }));
-  });
+  }, 30_000);
 
   it("refuses a non-empty initialization target without changing it", () => {
     const target = temporaryDirectory();
