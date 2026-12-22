@@ -29,4 +29,6 @@ Keep the dimensions separate; do not average away a blocker or treat the score a
 
 For this owner's productivity applications, avoid decorative colored card edges, hard colored offset shadows, faux three-dimensional treatments, and dashboard ornament. Confirm that every border, raised surface, badge, or motion treatment communicates structure, state, or interaction.
 
+For a translucent-surface experiment, verify the boundary between content and controls, text contrast while the background changes or scrolls, focus and touch feedback, light and dark themes, and reduced-transparency/reduced-motion fallbacks. Confirm the implementation's actual primitive (`backdrop-filter`, `BackdropFilter`, or a platform material API); don't infer optical behavior from a screenshot. Check frame and raster performance on representative lower-end hardware where available, and remove the effect if its layering cue does not justify the cost.
+
 Never report “looks good” without inspecting the rendered result. Report untested routes, browser engines, viewports, assistive technologies, and environment dependencies.

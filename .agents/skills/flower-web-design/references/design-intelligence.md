@@ -35,6 +35,23 @@ These references inform principles, not interface copying or wholesale system ad
 - Apple Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/
 - Material Design 3: https://m3.material.io/
 
+## Selective translucent materials
+
+- Keep a clear content layer and a distinct control/navigation layer. Reserve translucency for a small number of floating controls, navigation surfaces, menus, and overlays when seeing the content below helps preserve context. Keep records, tables, forms, and critical text on stable, readable surfaces.
+- Treat blur, tint, transparency, shape, and motion as one hierarchy cue. Use a more opaque material when labels sit over busy content; do not depend on the background color staying constant. Prefer restrained neutral materials over colorful glows, layered glass cards, and decorative refraction.
+- Use platform material APIs when they provide adaptive contrast and accessibility behavior. Call a CSS or Flutter `BackdropFilter` what it is: a backdrop blur with a translucent fill. Do not call it Liquid Glass or imply optical bending, responsive luminosity, or native dynamics it does not implement.
+- Provide a solid-surface fallback for reduced transparency, unsupported rendering, poor contrast, and low-end hardware. Honor reduced motion and keep hit areas, focus, labels, and state changes equally clear in both themes.
+- Keep effects bounded to the interactive surface. Avoid blurring large scrolling records or stacking filters; only group Flutter backdrop filters when they share the same input and filter settings. Profile on the target device before retaining an effect that adds frame cost.
+
+The references describe different systems and evidence. Apple's system-level material behavior is not a portable CSS recipe; TECNO's HiOS video is a visual observation, not a public implementation contract; Material 3 Expressive informs responsive hierarchy and interaction; Flutter's `BackdropFilter` is an explicit blur primitive with measurable rendering cost.
+
+- Apple, Materials and Liquid Glass: https://developer.apple.com/design/human-interface-guidelines/materials and https://developer.apple.com/documentation/TechnologyOverviews/liquid-glass
+- Apple, Meet Liquid Glass (WWDC25): https://developer.apple.com/videos/play/wwdc2025/219/
+- TECNO, HiOS 16 glass-effect product video: https://www.youtube.com/watch?v=n4TuVAmfn2w
+- Google, Material 3 Expressive: https://blog.google/products-and-platforms/platforms/android/material-3-expressive-android-wearos-launch/
+- Flutter, `BackdropFilter`: https://api.flutter.dev/flutter/widgets/BackdropFilter-class.html
+- Flutter, performance best practices: https://docs.flutter.dev/perf/best-practices
+
 ## Selective external tools and sources
 
 - If Impeccable's local `impeccable detect` CLI is already installed or the project explicitly includes it, run it against changed frontend sources. Its deterministic findings flag possible implementation issues; it cannot choose a brand or judge originality. Do not download or install it implicitly.
