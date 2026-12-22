@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:abe8b5832ba6d3f3e6c115500a3cdf06279b54b4ca6c05afd0ec4372e2e840e6",
+  "digest": "sha256:2ecc11d5b3c9f6b2da8a64b8b666c186f8ec50f7ecd02f0f3e9e39344e6e7c16",
   "skills": [
     {
       "id": "flower-code-intelligence",
@@ -78,11 +78,11 @@
     },
     {
       "id": "flower-test-and-verify",
-      "digest": "sha256:5f30fbf5eb1914a611dbd3690d0a4aee28678da37f0b9dc0be024827d9f1e6e8",
+      "digest": "sha256:0ccb15b08567ba533333ea3e8e8453a7b5085b524534626e2847bc5b52f27099",
       "files": [
         {
           "path": ".agents/skills/flower-test-and-verify/SKILL.md",
-          "digest": "sha256:daeae7d279d65c49c2b7fcdedeb3777e3d50bcd59308546a2a5e2b91483d41a9"
+          "digest": "sha256:c5140110c042c6a0a6e2532aadafee777864f45e91f5d48fe745ac2af73bfbeb"
         }
       ]
     },
@@ -98,11 +98,11 @@
     },
     {
       "id": "flower-web-design",
-      "digest": "sha256:6050643c0e499dbe0a63fc4db1086c3f93d9dd55082878f59db9b434fe1d6b96",
+      "digest": "sha256:ec204ee79d7cffde134a762197da55a2880a68918edaf8f78b8c42b09c4d5902",
       "files": [
         {
           "path": ".agents/skills/flower-web-design/references/design-intelligence.md",
-          "digest": "sha256:af1a5c390257f3a58a955baac8565daa75030250a7e881db3cf4fc3607a051ae"
+          "digest": "sha256:9c9fbe601add6b53a86e554d87d4896cff42913a86754f877fd429e7c54a61d0"
         },
         {
           "path": ".agents/skills/flower-web-design/references/design-review.md",
@@ -114,11 +114,11 @@
         },
         {
           "path": ".agents/skills/flower-web-design/references/interaction-design.md",
-          "digest": "sha256:2107fa33680dd46ac921fac572c4d56a082d61fb7682544da50219778cd70046"
+          "digest": "sha256:434fe767dcd900616ef88a9e7fe842616f5e65f1975a7526f403abbac3dbbb33"
         },
         {
           "path": ".agents/skills/flower-web-design/references/visual-verification.md",
-          "digest": "sha256:2cb4799ed07e22fbf1c70300a8ed6ad2733f88d7199df22a584c522c2f870a69"
+          "digest": "sha256:8203369911ed907b7704f40e81df21bceae6028c190044e0b929b339d0598164"
         },
         {
           "path": ".agents/skills/flower-web-design/SKILL.md",
