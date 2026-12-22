@@ -34,6 +34,7 @@ Turn implementation claims into direct, repeatable verification evidence.
 
 - Prefer native PDF text or spreadsheet-cell extraction before OCR. For workbooks with repeated or staggered side-by-side tables, test each table block independently instead of flattening rows across the sheet.
 - Evaluate row detection and each important field separately; report completeness separately from exact-match accuracy. Use sanitized fixtures for committed regressions and keep authorized private source records out of fixtures, logs, screenshots, and reports. Reserve a representative example for a final held-out check when practical.
+- Compare targeted OCR retries or preprocessing on held-out fields against end-to-end processing time and manual corrections; keep an extra pass only when it delivers a measured, useful improvement.
 - Never turn missing or uncertain academic data into a confident value. Check false-positive rows as well as missed rows and preserve a correction path in the user-facing review.
 
 ## Guardrails

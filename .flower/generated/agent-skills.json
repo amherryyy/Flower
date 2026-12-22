@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "sha256:2ecc11d5b3c9f6b2da8a64b8b666c186f8ec50f7ecd02f0f3e9e39344e6e7c16",
+  "digest": "sha256:7ad00f89e95d3bcaeb770d46b0ee6452151eaaafc044aa39eb8db42d54063705",
   "skills": [
     {
       "id": "flower-code-intelligence",
@@ -78,11 +78,11 @@
     },
     {
       "id": "flower-test-and-verify",
-      "digest": "sha256:0ccb15b08567ba533333ea3e8e8453a7b5085b524534626e2847bc5b52f27099",
+      "digest": "sha256:4006bc013dd2c71ec52b3de7c1bbe7b3355e74446ad2e62ab16ed09edafab212",
       "files": [
         {
           "path": ".agents/skills/flower-test-and-verify/SKILL.md",
-          "digest": "sha256:c5140110c042c6a0a6e2532aadafee777864f45e91f5d48fe745ac2af73bfbeb"
+          "digest": "sha256:badd5a45df3dab5df9507481a18867b535f072784fb138e338563353b7df62f4"
         }
       ]
     },
