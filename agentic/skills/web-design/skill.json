@@ -36,18 +36,18 @@
     },
     {
       "path": "references/design-intelligence.md",
-      "bytes": 6080,
-      "digest": "sha256:9c9fbe601add6b53a86e554d87d4896cff42913a86754f877fd429e7c54a61d0"
+      "bytes": 11796,
+      "digest": "sha256:100530009f89bec8281e7be2b7314230ab3a259a45dbed4c314d55cd29aeeb6a"
     },
     {
       "path": "references/frontend-design.md",
-      "bytes": 1811,
-      "digest": "sha256:5fa776a40e8dc86aed9795c5a7eb1b027c5dce02249760ce4745fcf92692c209"
+      "bytes": 3284,
+      "digest": "sha256:8dc92d2cfe6a3fc4aafaceff0efdf2a380845a74bcee36bd32e30f63036f7bfa"
     },
     {
       "path": "references/design-review.md",
-      "bytes": 1131,
-      "digest": "sha256:0ca8b2c9496287084add5d613182cef3bf1d4715e1203fcb0fdda9b336bcb566"
+      "bytes": 3908,
+      "digest": "sha256:b70474ac9e6d1f5bbaecce0fd8025aed4b95d53c53ce529860dfee7b0b276fcb"
     },
     {
       "path": "references/visual-verification.md",
@@ -56,8 +56,8 @@
     },
     {
       "path": "references/interaction-design.md",
-      "bytes": 5347,
-      "digest": "sha256:8ccf7aa392979fee384db258c6fe56a01f713f61fbda6c867c780cfcebbbf2c0"
+      "bytes": 5563,
+      "digest": "sha256:434fe767dcd900616ef88a9e7fe842616f5e65f1975a7526f403abbac3dbbb33"
     }
   ],
   "$schema": "../../../schemas/skill/v1.json"
